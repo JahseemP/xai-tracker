@@ -478,6 +478,18 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
 .dlg input[type=text], .dlg select { padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font:inherit; }
 .dlg .actions { justify-content:flex-end; margin-top:12px; }
 @media (max-width: 1000px) { .fgrid { grid-template-columns:minmax(0,1fr); } .side { margin-top:12px; } .kp { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+.miss h3 { margin: 18px 0 6px; font-size: 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.miss h3 .muted { font-size: 13px; font-weight: 400; }
+.miss table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.miss th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 5px 8px; border-bottom: 2px solid var(--line); }
+.miss td { padding: 5px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+.miss tbody tr { cursor: pointer; } .miss tbody tr:hover td { background: var(--accent-soft); }
+.miss .num { text-align: right; } .miss .mono { font-family: var(--font-mono); }
+.miss .ln { display: inline-block; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin: 1px 2px 1px 0; }
+.miss .marks { color: var(--muted); font-size: 12px; max-width: 420px; }
+.miss .sum { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 4px 0 2px; }
+.miss .sum strong { color: var(--ink); }
+.miss .why { white-space: nowrap; font-size: 12px; }
 </style>
 
 </head>
@@ -516,7 +528,7 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
       </div>
       <div class="actions">
         <span class="save" id="saveState"></span>
-        <div class="vt" role="group" aria-label="View"><button type="button" data-v="grid" aria-pressed="true">▦ Spreadsheet</button><button type="button" data-v="list" aria-pressed="false">☰ List</button></div>
+        <div class="vt" role="group" aria-label="View"><button type="button" data-v="grid" aria-pressed="true">▦ Spreadsheet</button><button type="button" data-v="list" aria-pressed="false">☰ List</button><button type="button" data-v="miss" aria-pressed="false">⚠ Missing material</button></div>
         <button class="btn" id="undoBtn" type="button" title="Undo (Ctrl+Z)">↶ Undo</button>
         <button class="btn" id="importBtn" type="button">⇪ Import from Excel</button><input type="file" id="importFile" accept=".xlsx,.xlsm,.xls,.ods,.csv" hidden>
         <button class="btn" id="exportBtn" type="button">Export to Excel</button>
@@ -531,6 +543,7 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
       <div>
         <div class="gscroll" id="gscroll" tabindex="0" aria-label="Pieces spreadsheet"><table class="g" id="g"></table></div>
         <div id="listView" hidden></div>
+        <div id="missView" hidden></div>
       </div>
       <aside class="side" id="side"></aside>
     </div>

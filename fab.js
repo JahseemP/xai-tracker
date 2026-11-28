@@ -175,10 +175,10 @@
     document.querySelectorAll("[data-f]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === st.f)));
     document.querySelectorAll("[data-m]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === st.m)));
     document.querySelectorAll("[data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === view)));
-    $("gscroll").hidden = view !== "grid"; $("fbar").hidden = view !== "grid"; $("keys").hidden = view !== "grid"; $("listView").hidden = view !== "list";
+    $("gscroll").hidden = view !== "grid"; $("fbar").hidden = view !== "grid"; $("keys").hidden = view !== "grid"; $("listView").hidden = view !== "list"; $("missView").hidden = view !== "miss";
     $("pTitle").textContent = curProj || "Fab Tracker";
     renderFilterBar();
-    if (view === "grid") renderGrid(); else renderList();
+    if (view === "grid") renderGrid(); else if (view === "miss") renderMissing(); else renderList();
   }
   function renderTabs() {
     $("ptabs").innerHTML = projects.map((n) => `<button role="tab" type="button" data-p="${esc(n)}" aria-selected="${n === curProj}">${esc(n)}<span class="n">${fmt(projPieces(n).length)}</span></button>`).join("") + `<button type="button" id="addProj">+ Project</button>`;
@@ -249,6 +249,50 @@
     $("listView").innerHTML = `<div class="tablewrap"><table class="ytable ltable"><thead><tr>${[["active", "★"], ["dh", "DH"], ["mark", "Piece mark"], ["type", "Type"], ["size", "Size"], ["length", "Length"], ["shop", "Fab shop"], ["fabStart", "Fab start"], ["fabComplete", "Fab complete"], ["siteNeed", "Site need"], ["_status", "Status"], ["_material", "Material (from yard)"]].map(([k, h]) => `<th><span class="hn">${h}</span>${fbtn(k)}</th>`).join("")}</tr></thead><tbody>${list.map((p, r) => { const [t, k] = statusOf(p), m = mat.get(p.id) || { s: "", t: "" }; const lab = { ok: "In stock", low: "Low", out: "Out", na: "Out", done: "Done", other: "Other shop" }[m.s] || ""; return `<tr class="${p.data.active ? "act" : ""}" data-r="${r}"><td style="color:${p.data.active ? "var(--good)" : "var(--muted)"}">${p.data.active ? "★" : "☆"}</td><td>${esc(p.data.dh)}</td><td class="mono"><strong>${esc(p.data.mark)}</strong></td><td>${esc(p.data.type)}</td><td class="mono">${esc(p.data.size)}</td><td class="mono">${esc(p.data.length)}</td><td>${esc(p.data.shop)}</td><td class="muted">${shortDate(p.data.fabStart)}</td><td class="muted">${shortDate(p.data.fabComplete)}</td><td class="muted">${shortDate(p.data.siteNeed)}</td><td><span class="spill ${k}">${t}</span></td><td>${lab ? `<span class="mp ${m.s}">${lab}</span>` : ""}<div class="mdet">${esc(m.t)}</div></td></tr>`; }).join("")}</tbody></table></div>` +
       (rows.length > max ? `<div class="foot" style="padding:8px 0">Showing ${max} of ${fmt(rows.length)}. Use the filters or search to narrow it down, or switch to Spreadsheet.</div>` : !rows.length ? `<div class="empty">${loaded ? "No pieces match." : "Loading…"}</div>` : "");
   }
+
+  // ---------- missing material, project by project ----------
+  function renderMissing() {
+    const byProj = new Map();
+    pieces.forEach((p) => {
+      const m = mat.get(p.id); if (!m || (m.s !== "out" && m.s !== "na") || isDone(p)) return;
+      const size = Y.normSize(p.data.size); if (!size) return;
+      if (!byProj.has(p.project)) byProj.set(p.project, new Map());
+      const g = byProj.get(p.project); const v = g.get(size) || { n: 0, active: 0, lens: new Map(), marks: [], why: new Map(), ft: 0 };
+      v.n++; if (p.data.active) v.active++;
+      const L = String(p.data.length || "").trim() || "no length"; v.lens.set(L, (v.lens.get(L) || 0) + 1);
+      const f = Y.feetOf(p.data.length); if (f) v.ft += f;
+      v.marks.push(String(p.data.mark || "?"));
+      const w = m.s === "na" ? "Not in yard" : /longest/.test(m.t) ? m.t.replace(/^Short – (.)/, (x, c) => c.toUpperCase()) : "All used up";
+      v.why.set(w, (v.why.get(w) || 0) + 1);
+      g.set(size, v);
+    });
+    const order = projects.filter((n) => byProj.has(n)).concat([...byProj.keys()].filter((n) => !projects.includes(n)));
+    let total = 0, totalFt = 0; byProj.forEach((g) => g.forEach((v) => { total += v.n; totalFt += v.ft; }));
+    let h = `<div class="miss"><p class="hint">Pieces not fab complete that the yard can't cover right now, by project. Same order the material is handed out: ★ active pieces first, then top to bottom. Click a row to see those pieces in the spreadsheet.</p>`;
+    h += `<div class="sum"><span><strong>${fmt(total)}</strong> pieces missing material</span><span><strong>${fmt(Math.round(totalFt))}</strong> ft of steel</span><span><strong>${fmt(order.length)}</strong> project${order.length === 1 ? "" : "s"}</span></div>`;
+    if (!order.length) h += `<div class="empty">${loaded ? "Nothing missing – the yard covers every piece that's left." : "Loading…"}</div>`;
+    order.forEach((proj) => {
+      const g = byProj.get(proj), sizes = [...g.keys()].sort(Y.sizeSort);
+      const n = sizes.reduce((a, s2) => a + g.get(s2).n, 0), ft = sizes.reduce((a, s2) => a + g.get(s2).ft, 0);
+      h += `<h3>${esc(proj)} <span class="muted">${fmt(n)} pieces · ${fmt(sizes.length)} size${sizes.length === 1 ? "" : "s"} · ${fmt(Math.round(ft))} ft</span></h3>`;
+      h += `<div class="tablewrap"><table><thead><tr><th>Size</th><th class="num">Pieces</th><th class="num">★ Active</th><th>Lengths needed</th><th class="num">Total ft</th><th>Why</th><th>Piece marks</th></tr></thead><tbody>`;
+      sizes.forEach((sz) => {
+        const v = g.get(sz);
+        const lens = [...v.lens.entries()].sort((a, b) => (Y.feetOf(b[0]) || 0) - (Y.feetOf(a[0]) || 0)).map(([l, q]) => `<span class="ln">${esc(l)} ×${fmt(q)}</span>`).join(" ");
+        const why = [...v.why.entries()].map(([w, q]) => esc(w) + (v.why.size > 1 ? ` (${fmt(q)})` : "")).join("<br>");
+        const um = [...new Set(v.marks)], mk = um.slice(0, 12).join(", ") + (um.length > 12 ? ` … +${um.length - 12} more` : "");
+        h += `<tr data-mp="${esc(proj)}" data-ms="${esc(sz)}"><td class="mono"><strong>${esc(sz)}</strong></td><td class="num"><strong>${fmt(v.n)}</strong></td><td class="num">${v.active ? fmt(v.active) : "–"}</td><td>${lens}</td><td class="num">${fmt(Math.round(v.ft))}</td><td class="why">${why}</td><td class="marks">${esc(mk)}</td></tr>`;
+      });
+      h += `</tbody></table></div>`;
+    });
+    $("missView").innerHTML = h + `</div>`;
+  }
+  $("missView").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-mp]"); if (!tr) return;
+    curProj = tr.dataset.mp; st.size = tr.dataset.ms; st.m = "out"; st.f = "all"; st.q = ""; st.colf = {}; if ($("q")) $("q").value = "";
+    view = "grid"; try { localStorage.setItem("xai-fab-view", view); localStorage.setItem("xai-fab-project", curProj); } catch (er) { /* */ }
+    renderAll();
+  });
 
   // ---------- editing ----------
   const undoStack = [];
@@ -363,7 +407,7 @@
   }
   let recalcT = null;
   function afterChange() { clearTimeout(recalcT); renderGridOrList(); recalcT = setTimeout(() => { computeMaterial(); renderAll(); }, 250); }
-  function renderGridOrList() { rebuildProjects(); computeRows(); renderFilterBar(); if (view === "grid") renderGrid(); else renderList(); }
+  function renderGridOrList() { rebuildProjects(); computeRows(); renderFilterBar(); if (view === "grid") renderGrid(); else if (view === "miss") renderMissing(); else renderList(); }
 
   // ---------- grid interaction ----------
   const sc = $("gscroll");
