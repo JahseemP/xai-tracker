@@ -591,7 +591,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
     $("yTitle").textContent = stType === "bolts" ? "Bolts" : "Raw steel";
     $("thBy").textContent = st.kind === "fab" ? "Completed by" : st.kind === "out" ? "Shipped by" : st.kind === "in" ? "Received by" : "Received / shipped by";
     const nY = lastIgn ? [...lastIgn.notYard.entries()].sort((a, b) => b[1] - a[1]) : [];
-    const appInfo = !isBolt(stType) && appFab.length ? `Fab Tracker page: <strong>${fmt(appFab.length)}</strong> Lakeview pieces fab complete since 11/22` + (nY.length ? ` · <span style="color:var(--warn)" title="These sizes have never been logged as received here, so the pieces can't come out of the yard. Log the steel received (same size) and they will.">⚠ not taken – size never received: ${nY.map(([sz, n]) => `<strong>${esc(sz)}</strong> ×${fmt(n)}`).join(", ")}</span>` : "") : "";
+    const appInfo = !isBolt(stType) && appFab.length ? `Fab Tracker page: <strong>${fmt(appFab.length)}</strong> Lakeview pieces started or fab complete since 11/22` + (nY.length ? ` · <span style="color:var(--warn)" title="These sizes have never been logged as received here, so the pieces can't come out of the yard. Log the steel received (same size) and they will.">⚠ not taken – size never received: ${nY.map(([sz, n]) => `<strong>${esc(sz)}</strong> ×${fmt(n)}`).join(", ")}</span>` : "") : "";
     $("feedInfo").innerHTML = (appInfo ? appInfo + (feeds.size ? " · " : "") : "") + (!isBolt(stType) && [...feeds.values()].some((f) => !f.retired) ? "Fab tracker last sent: " + [...feeds.values()].filter((f) => !f.retired).map((f) => { const d = new Date(f.sent); return `<strong>${esc(f.sheet)}</strong> ${isNaN(d) ? "" : esc(d.toLocaleString("en-US", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }))}${f.by ? " by " + esc(f.by) : ""}${f.via === "excel" ? " (Excel button)" : ""}${Number(f.v) >= 2 ? "" : ' <span class="out">— sent before the Lakeview-only rule, not counted. Send it again.</span>'}`; }).join(" · ") : "");
     $("thSize").textContent = T().sizeH; $("thLen").textContent = T().lenH;
     document.querySelectorAll("[data-range]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === st.range)));
@@ -1169,9 +1169,11 @@ details.ign summary { cursor:pointer; color:var(--muted); }
       // fab-complete pieces from the Fab Tracker page (Lakeview only, on/after FAB_START)
       try {
         let fp = [];
-        for (let off = 0; off < 200000; off += 1000) { const part = await rest(`/rest/v1/fab_pieces?select=id,project,sort,data&data->>fabComplete=gte.${FAB_START}&order=project,sort&limit=1000&offset=${off}`); fp = fp.concat(part || []); if (!part || part.length < 1000) break; }
-        appFab = fp.filter((x) => x.data && x.data.mark && x.data.size && isLakeview(x.data.shop) && !yardSkip.has(String(x.id))).map((x) => ({ id: "fab-app-" + slug(x.project) + "-" + x.id, sheet: x.project, sk: "app-" + slug(x.project), line: Number(x.sort) || 0, mark: String(x.data.mark), area: String(x.data.dh || ""), done: true,
-          fabDate: cellDate(x.data.fabComplete), size: normSize(x.data.size), len: normLen(String(x.data.length || "")), qty: 1, by: "", raw: "" }));
+        for (let off = 0; off < 200000; off += 1000) { const part = await rest(`/rest/v1/fab_pieces?select=id,project,sort,data&or=(data->>fabStart.gte.${FAB_START},data->>fabComplete.gte.${FAB_START})&order=project,sort&limit=1000&offset=${off}`); fp = fp.concat(part || []); if (!part || part.length < 1000) break; }
+        // steel comes out of the yard when a piece is started (Fab start) – or finished, if no start date was entered
+        const cutOn = (d) => { const s = cellDate(d.fabStart), c = cellDate(d.fabComplete); return s && s >= FAB_START ? s : c && c >= FAB_START ? c : ""; };
+        appFab = fp.filter((x) => x.data && cutOn(x.data) && x.data.mark && x.data.size && isLakeview(x.data.shop) && !yardSkip.has(String(x.id))).map((x) => ({ id: "fab-app-" + slug(x.project) + "-" + x.id, sheet: x.project, sk: "app-" + slug(x.project), line: Number(x.sort) || 0, mark: String(x.data.mark), area: String(x.data.dh || ""), done: true,
+          fabDate: cutOn(x.data), size: normSize(x.data.size), len: normLen(String(x.data.length || "")), qty: 1, by: "", raw: "" }));
       } catch (e) { /* table not set up yet */ }
       recompute();
       loaded = true; setSync(true, "Live · refreshes every 30 seconds");

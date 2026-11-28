@@ -63,6 +63,7 @@
     if (d.fabComplete) return ["Fab Complete", "fc"]; if (d.fabStart) return ["In Fab", "if"];
     return ["Not Started", "ns"];
   }
+  const cutOn = (p) => { const s = p.data.fabStart, c = p.data.fabComplete; return s && s >= Y.FAB_START ? s : c && c >= Y.FAB_START ? c : ""; };
   const isDone = (p) => !!(p.data.fabComplete || p.data.shipped || p.data.installed);
   const otherShop = (p) => p.data.shop && !Y.isLakeview(p.data.shop);
 
@@ -140,16 +141,16 @@
       (f.rows || []).forEach((x, i) => { if (!x || !x[1]) return; const q = String(x[5] ?? "").trim(); done.push({ size: Y.normSize(x[2]), len: Y.normLen(String(x[3] || "")), raw: String(x[4] || ""), qty: q === "" ? 1 : Number(q) || 1, date: Y.cellDate(x[6]) || Y.todayIso(), key: f.sheet + "|" + String(i).padStart(6, "0") }); });
     });
     pieces.forEach((p) => {
-      if (!p.data.fabComplete || otherShop(p) || !p.data.shop) return; // only Lakeview pieces use yard steel
-      if (p.data.fabComplete < Y.FAB_START) return;
-      if (yardSkip.has(String(p.id))) { mat.set(p.id, { s: "done", t: "Fab complete (from the JP Fab Tracker – not taken from the yard)" }); return; }
-      done.push({ id: p.id, size: Y.normSize(p.data.size), len: p.data.length, raw: "", qty: 1, date: p.data.fabComplete, key: p.project + "|" + String(p.sort).padStart(12, "0") });
+      if (otherShop(p) || !p.data.shop) return; // only Lakeview pieces use yard steel
+      const date = cutOn(p); if (!date) return; // cut when fab starts (or when finished, if no start date)
+      if (yardSkip.has(String(p.id))) { mat.set(p.id, { s: "done", t: "From the JP Fab Tracker – not taken from the yard" }); return; }
+      done.push({ id: p.id, size: Y.normSize(p.data.size), len: p.data.length, raw: "", qty: 1, date, key: p.project + "|" + String(p.sort).padStart(12, "0") });
     });
     done.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
     done.forEach((d) => { if (!yard.stocked.has(d.size)) return; for (let u = 0; u < d.qty; u++) { const t = yard.take(d.size, d.len, d.raw, true); if (d.id && t) mat.set(d.id, { s: "done", t: "Cut from " + t.stock + (t.isStd ? " bar" : " drop") }); } });
     // 2) pieces still to make: ★ active first, then everything else, top to bottom (project tab order)
     const order = (p) => [projects.indexOf(p.project), p.sort];
-    const todo = [...pieces.values()].filter((p) => !isDone(p) && p.data.mark && p.data.size);
+    const todo = [...pieces.values()].filter((p) => !isDone(p) && !p.data.fabStart && p.data.mark && p.data.size);
     todo.sort((a, b) => (b.data.active ? 1 : 0) - (a.data.active ? 1 : 0) || order(a)[0] - order(b)[0] || a.sort - b.sort);
     for (const p of todo) {
       const size = Y.normSize(p.data.size);
@@ -160,6 +161,7 @@
       const left = yard.leftFor(size, p.data.length);
       mat.set(p.id, { s: left <= 2 ? "low" : "ok", t: (t.stock + (t.isStd ? " bar" : " drop")) + (left <= 2 ? (left === 0 ? " – last one" : " – only " + left + " more") : " – " + left + " left") });
     }
+    pieces.forEach((p) => { if (!isDone(p) && p.data.fabStart && !mat.has(p.id)) mat.set(p.id, { s: "done", t: otherShop(p) ? "In fab (" + p.data.shop + ")" : p.data.fabStart < Y.FAB_START ? "In fab (started before 11/22)" : "In fab" }); });
     pieces.forEach((p) => { if (isDone(p) && !mat.has(p.id)) mat.set(p.id, { s: "done", t: otherShop(p) ? "Done (" + p.data.shop + ")" : p.data.fabComplete && p.data.fabComplete < Y.FAB_START ? "Done (before 11/22)" : "Done" }); });
     function bump(size, p, why) { const v = shortBy.get(size) || { n: 0, why: new Map(), proj: new Map() }; v.n++; v.why.set(why, (v.why.get(why) || 0) + 1); v.proj.set(p.project, (v.proj.get(p.project) || 0) + 1); shortBy.set(size, v); }
   }
