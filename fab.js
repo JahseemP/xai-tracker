@@ -328,13 +328,15 @@
   // A piece mark listed on a manifest gets that manifest's date in "Shipped". Marks are matched like
   // B-2065 = B2065; "B-2065-05" or "5 of 7" means the 5th B2065 row. A date typed in by hand always wins
   // (clear the cell to hand it back to the manifests).
-  let manifests = null;
+  let manifests = null, shipFrom = {};
+  // Per project: fill Shipped from the manifests? (Dry Cooler starts off - nothing of it has shipped.)
+  const shipOn = (proj) => (proj in shipFrom ? !!shipFrom[proj] : !/dry\s*cooler/i.test(proj));
   const mkKey = (s) => String(s || "").toUpperCase().replace(/\s+/g, "").replace(/^([A-Z]+)-(?=\d)/, "$1");
   function syncShipped() {
     if (!manifests) return 0;
     const groups = new Map();
     [...pieces.values()].sort((a, b) => projects.indexOf(a.project) - projects.indexOf(b.project) || a.sort - b.sort)
-      .forEach((p) => { const k = mkKey(p.data.mark); if (!k) return; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
+      .forEach((p) => { if (!shipOn(p.project)) return; const k = mkKey(p.data.mark); if (!k) return; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
     const evs = [];
     manifests.filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.date)).sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no, undefined, { numeric: true })).forEach((m) => {
       m.items.forEach((it) => {
@@ -353,7 +355,7 @@
     let n = 0;
     pieces.forEach((p) => {
       if (p.data.shipManual) return;
-      const w = want.get(p.id);
+      const w = shipOn(p.project) ? want.get(p.id) : null;
       if (w) { if (p.data.shipped !== w.d || p.data.shipAuto !== w.no) { p.data.shipped = w.d; p.data.shipAuto = w.no; if (sessionCode) queueSave(p, { shipped: w.d, shipAuto: w.no }); n++; } }
       else if (p.data.shipAuto) { p.data.shipped = ""; p.data.shipAuto = ""; if (sessionCode) queueSave(p, { shipped: "", shipAuto: "" }); n++; }
     });
@@ -671,15 +673,16 @@
   function projMenu() {
     if (!curProj) return;
     const n = projPieces(curProj).length;
-    dialog(`<h2>${esc(curProj)}</h2><div class="row"><label>Rename to <input type="text" id="rnName" value="${esc(curProj)}"></label><button class="btn" id="rnOk">Rename</button></div><hr style="border:0;border-top:1px solid var(--line)"><p class="hint">Delete this project and its ${fmt(n)} pieces. Type the project name to confirm.</p><div class="row"><input type="text" id="delName" placeholder="${esc(curProj)}"><button class="btn danger" id="delOk">Delete project</button></div><div class="actions"><button class="btn" id="pmClose">Close</button></div>`);
+    dialog(`<h2>${esc(curProj)}</h2><div class="row"><label>Rename to <input type="text" id="rnName" value="${esc(curProj)}"></label><button class="btn" id="rnOk">Rename</button></div><hr style="border:0;border-top:1px solid var(--line)"><label class="row"><input type="checkbox" id="shipTog"${shipOn(curProj) ? " checked" : ""}> Fill <strong>Shipped</strong> from the shipment manifests</label><p class="hint">Off: Shipped is only what you type in, and dates filled from manifests are removed.</p><hr style="border:0;border-top:1px solid var(--line)"><p class="hint">Delete this project and its ${fmt(n)} pieces. Type the project name to confirm.</p><div class="row"><input type="text" id="delName" placeholder="${esc(curProj)}"><button class="btn danger" id="delOk">Delete project</button></div><div class="actions"><button class="btn" id="pmClose">Close</button></div>`);
     $("pmClose").onclick = closeDlg;
+    $("shipTog").onchange = (e) => { shipFrom = { ...shipFrom, [curProj]: e.target.checked }; saveProjOrder(); const n2 = syncShipped(); afterChange(); toast(e.target.checked ? `Shipped dates filled from manifests (${fmt(n2)} changed).` : `Manifest dates removed (${fmt(n2)} pieces).`); };
     $("rnOk").onclick = () => {
       const nn = $("rnName").value.trim(); if (!nn || nn === curProj) return; if (projects.includes(nn)) { toast("A project with that name exists."); return; }
-      const old = curProj; projPieces(old).forEach((p) => { p.project = nn; queueSave(p, {}); }); projOrder = projOrder.map((x) => (x === old ? nn : x)); curProj = nn; saveProjOrder(); closeDlg(); renderAll(); toast("Renamed.");
+      const old = curProj; projPieces(old).forEach((p) => { p.project = nn; queueSave(p, {}); }); projOrder = projOrder.map((x) => (x === old ? nn : x)); if (old in shipFrom) { shipFrom = { ...shipFrom, [nn]: shipFrom[old] }; delete shipFrom[old]; } else if (!shipOn(old)) shipFrom = { ...shipFrom, [nn]: false }; curProj = nn; saveProjOrder(); closeDlg(); renderAll(); toast("Renamed.");
     };
     $("delOk").onclick = () => { if ($("delName").value.trim() !== curProj) { toast("Type the project name exactly to delete it."); return; } deletePieces(projPieces(curProj).map((p) => p.id)); projOrder = projOrder.filter((x) => x !== curProj); saveProjOrder(); closeDlg(); curProj = ""; renderAll(); toast("Project deleted · Ctrl+Z to undo"); };
   }
-  async function saveProjOrder() { try { await withCode((code) => rest("/rest/v1/rpc/save_setting", { method: "POST", body: JSON.stringify({ p_code: code, p_id: "fab-projects", p_data: { order: projOrder } }) })); } catch (e) { /* not critical */ } }
+  async function saveProjOrder() { try { await withCode((code) => rest("/rest/v1/rpc/save_setting", { method: "POST", body: JSON.stringify({ p_code: code, p_id: "fab-projects", p_data: { order: projOrder, shipFrom } }) })); } catch (e) { /* not critical */ } }
 
   // Rows with header names (pasted with the header row, or imported from a file): pieces are matched by
   // DH + piece mark (+ how many times that pair has come up), existing ones updated, new ones added at the bottom.
@@ -802,7 +805,7 @@
       storedRows = (rs || []).map((x) => ({ ...x, item_type: x.item_type || "steel", length: x.length || "" }));
       const m = new Map();
       yardSkip = new Set();
-      (fs || []).forEach((x) => { if (x.id === "fab-yard-exclude") { ((x.data && x.data.ids) || []).forEach((i) => yardSkip.add(String(i))); return; } if (x.id === "fab-projects") { const o = (x.data && x.data.order) || []; o.forEach((n) => { if (!projOrder.includes(n)) projOrder.push(n); }); } else if (x.data && x.data.sheet) m.set(x.id.slice(9), x.data); });
+      (fs || []).forEach((x) => { if (x.id === "fab-yard-exclude") { ((x.data && x.data.ids) || []).forEach((i) => yardSkip.add(String(i))); return; } if (x.id === "fab-projects") { shipFrom = (x.data && x.data.shipFrom) || {}; const o = (x.data && x.data.order) || []; o.forEach((n) => { if (!projOrder.includes(n)) projOrder.push(n); }); } else if (x.data && x.data.sheet) m.set(x.id.slice(9), x.data); });
       feeds = m;
       let fp = null;
       try { fp = await restAll("/rest/v1/fab_pieces?select=id,project,sort,data&order=project,sort"); tableMissing = false; }
