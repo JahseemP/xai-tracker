@@ -252,6 +252,9 @@
 
   // ---------- missing material, project by project ----------
   function renderMissing() {
+    try { renderMissing2(); } catch (e) { $("missView").innerHTML = `<div class="empty">Couldn't build the list: ${esc(e.message || String(e))}</div>`; }
+  }
+  function renderMissing2() {
     const byProj = new Map();
     pieces.forEach((p) => {
       const m = mat.get(p.id); if (!m || (m.s !== "out" && m.s !== "na") || isDone(p)) return;
