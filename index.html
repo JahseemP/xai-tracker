@@ -306,6 +306,9 @@ td.added { white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular
 .dmpanel { position:absolute; right:0; top:calc(100% + 6px); z-index:20; display:grid; gap:6px; padding:8px; min-width:210px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); }
 .dmpanel .btn { justify-content:flex-start; width:100%; text-decoration:none; color:var(--ink); box-sizing:border-box; }
 @media (max-width: 860px) { .dmpanel { right:auto; left:0; } }
+.dmpanel .btn.fabhl { background:#fff3b0; border-color:#e6cf5c; color:#5c4a00; font-weight:600; }
+.dmpanel .btn.fabhl:hover { background:#ffe97a; }
+@media (prefers-color-scheme: dark) { .dmpanel .btn.fabhl { background:#3d3510; border-color:#7a6a1f; color:#f5e7a1; } }
 </style>
 </head>
 <body>
@@ -320,7 +323,7 @@ td.added { white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular
     </div>
     <div class="actions">
       <nav class="pagenav" aria-label="Pages"><a href="./" aria-current="page">Shipments</a><a href="yard.html">Yard Inventory</a></nav>
-      <details class="datamenu" id="dataMenu"><summary class="btn">Data <span aria-hidden="true">▾</span></summary><div class="dmpanel" role="menu"><a class="btn" role="menuitem" href="fab.html">Fab Tracker</a></div></details>
+      <details class="datamenu" id="dataMenu"><summary class="btn">Data <span aria-hidden="true">▾</span></summary><div class="dmpanel" role="menu"><a class="btn fabhl" role="menuitem" href="fab.html">Fab Tracker</a></div></details>
       <button class="btn" id="exportBtn" type="button">Export to Excel</button>
       <button class="btn primary" id="newBtn" type="button">+ New manifest</button>
     </div>
