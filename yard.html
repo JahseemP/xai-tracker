@@ -459,7 +459,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
 
   // ---------- steel helpers ----------
   function normSize(s) {
-    s = String(s || "").trim().replace(/\s+/g, "").replace(/#/g, "").replace(/["”]/g, "");
+    s = String(s || "").trim().replace(/\s+/g, "").replace(/#/g, "").replace(/["”]/g, ""); s = s.replace(/^([A-Za-z]+)[-.](?=\d)/, "$1"); // "L-6x6x1/2" = "L6x6x1/2"
     const m = s.match(/^([A-Za-z]*)(\d+(?:\.\d+)?)[xX×](\d+(?:\.\d+)?)$/);
     if (m) return (m[1] ? m[1].toUpperCase() : "W") + m[2] + "x" + m[3];
     return s.toUpperCase().replace(/X/g, "x");
@@ -1156,7 +1156,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
     try {
       const r = await rest("/rest/v1/raw_steel?select=*&order=rec_date.desc&limit=10000");
       if (r && r.length) hasByCol = r.some((x) => "by_name" in x);
-      storedRows = (r || []).map((x) => ({ ...x, item_type: x.item_type || "steel", unit: x.unit || "pcs", rec_date: String(x.rec_date).slice(0, 10), qty: Number(x.qty || 0), lbs_each: x.lbs_each == null ? null : Number(x.lbs_each), ref: x.ref || "", notes: x.notes || "", length: x.length || "" }));
+      storedRows = (r || []).map((x) => ({ ...x, item_type: x.item_type || "steel", size: (x.item_type || "steel") === "steel" ? String(x.size || "").trim().replace(/^([A-Za-z]+)-(?=\d)/, (m, l) => l.toUpperCase()) : x.size, unit: x.unit || "pcs", rec_date: String(x.rec_date).slice(0, 10), qty: Number(x.qty || 0), lbs_each: x.lbs_each == null ? null : Number(x.lbs_each), ref: x.ref || "", notes: x.notes || "", length: x.length || "" }));
       try {
         const fs = await rest("/rest/v1/app_settings?select=id,data&or=(id.like.fab-feed-*,id.eq.fab-import)");
         const m = new Map();

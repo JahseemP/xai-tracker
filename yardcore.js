@@ -8,7 +8,7 @@
   const slug = (s) => String(s).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "x";
 
   function normSize(s) {
-    s = String(s || "").trim().replace(/\s+/g, "").replace(/#/g, "").replace(/["”]/g, "");
+    s = String(s || "").trim().replace(/\s+/g, "").replace(/#/g, "").replace(/["”]/g, ""); s = s.replace(/^([A-Za-z]+)[-.](?=\d)/, "$1"); // "L-6x6x1/2" = "L6x6x1/2"
     const m = s.match(/^([A-Za-z]*)(\d+(?:\.\d+)?)[xX×](\d+(?:\.\d+)?)$/);
     if (m) return (m[1] ? m[1].toUpperCase() : "W") + m[2] + "x" + m[3];
     return s.toUpperCase().replace(/X/g, "x");
