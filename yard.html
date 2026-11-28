@@ -903,7 +903,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
   // "Update app" button in the Excel tracker, or by uploading the file here. The yard's FAB and DROP lines are
   // worked out from them every time the page loads, so a tracker can be sent again and again without double counting.
   const FEED_PREFIX = "fab-feed-";
-  let storedRows = [], feeds = new Map(), fabSettingsBefore = null, appFab = [];
+  let storedRows = [], feeds = new Map(), fabSettingsBefore = null, appFab = [], yardSkip = new Set();
   function piecesFromFeed(f) {
     const sk = slug(f.sheet), seen = new Map();
     return (f.rows || []).filter((x) => x && x[1]).map((x) => {
@@ -1158,16 +1158,17 @@ details.ign summary { cursor:pointer; color:var(--muted); }
       if (r && r.length) hasByCol = r.some((x) => "by_name" in x);
       storedRows = (r || []).map((x) => ({ ...x, item_type: x.item_type || "steel", size: (x.item_type || "steel") === "steel" ? String(x.size || "").trim().replace(/^([A-Za-z]+)-(?=\d)/, (m, l) => l.toUpperCase()) : x.size, unit: x.unit || "pcs", rec_date: String(x.rec_date).slice(0, 10), qty: Number(x.qty || 0), lbs_each: x.lbs_each == null ? null : Number(x.lbs_each), ref: x.ref || "", notes: x.notes || "", length: x.length || "" }));
       try {
-        const fs = await rest("/rest/v1/app_settings?select=id,data&or=(id.like.fab-feed-*,id.eq.fab-import)");
+        const fs = await rest("/rest/v1/app_settings?select=id,data&or=(id.like.fab-feed-*,id.eq.fab-import,id.eq.fab-yard-exclude)");
         const m = new Map();
-        (fs || []).forEach((x) => { if (x.id === "fab-import") { if (!fabSettingsBefore) fabSettings = { ...fabSettings, ...x.data, cutoff: { ...(x.data.cutoff || {}) } }; } else if (x.data && x.data.sheet) m.set(x.id.slice(FEED_PREFIX.length), x.data); });
-        feeds = m;
+        const skip = new Set();
+        (fs || []).forEach((x) => { if (x.id === "fab-yard-exclude") { ((x.data && x.data.ids) || []).forEach((i) => skip.add(String(i))); return; } if (x.id === "fab-import") { if (!fabSettingsBefore) fabSettings = { ...fabSettings, ...x.data, cutoff: { ...(x.data.cutoff || {}) } }; } else if (x.data && x.data.sheet) m.set(x.id.slice(FEED_PREFIX.length), x.data); });
+        feeds = m; yardSkip = skip;
       } catch (e) { /* keep the feeds we had */ }
       // fab-complete pieces from the Fab Tracker page (Lakeview only, on/after FAB_START)
       try {
         let fp = [];
         for (let off = 0; off < 200000; off += 1000) { const part = await rest(`/rest/v1/fab_pieces?select=id,project,sort,data&data->>fabComplete=gte.${FAB_START}&order=project,sort&limit=1000&offset=${off}`); fp = fp.concat(part || []); if (!part || part.length < 1000) break; }
-        appFab = fp.filter((x) => x.data && x.data.mark && x.data.size && isLakeview(x.data.shop)).map((x) => ({ id: "fab-app-" + slug(x.project) + "-" + x.id, sheet: x.project, sk: "app-" + slug(x.project), line: Number(x.sort) || 0, mark: String(x.data.mark), area: String(x.data.dh || ""), done: true,
+        appFab = fp.filter((x) => x.data && x.data.mark && x.data.size && isLakeview(x.data.shop) && !yardSkip.has(String(x.id))).map((x) => ({ id: "fab-app-" + slug(x.project) + "-" + x.id, sheet: x.project, sk: "app-" + slug(x.project), line: Number(x.sort) || 0, mark: String(x.data.mark), area: String(x.data.dh || ""), done: true,
           fabDate: cellDate(x.data.fabComplete), size: normSize(x.data.size), len: normLen(String(x.data.length || "")), qty: 1, by: "", raw: "" }));
       } catch (e) { /* table not set up yet */ }
       recompute();

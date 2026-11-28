@@ -51,7 +51,7 @@
   // pieces: id -> { id, project, sort, data:{...} }
   const pieces = new Map();
   let projects = [], curProj = "", view = "grid";
-  let storedRows = [], feeds = new Map(), mat = new Map(), shortBy = new Map(), loaded = false;
+  let storedRows = [], feeds = new Map(), yardSkip = new Set(), mat = new Map(), shortBy = new Map(), loaded = false;
   const st = { f: "all", m: "", q: "", size: "", colf: {}, sort: null }; // colf: column -> Set of values shown; sort: {k, dir}
   let projOrder = [];
   try { curProj = localStorage.getItem("xai-fab-project") || ""; view = localStorage.getItem("xai-fab-view") || "grid"; } catch (e) { /* storage blocked */ }
@@ -141,6 +141,7 @@
     pieces.forEach((p) => {
       if (!p.data.fabComplete || otherShop(p) || !p.data.shop) return; // only Lakeview pieces use yard steel
       if (p.data.fabComplete < Y.FAB_START) return;
+      if (yardSkip.has(String(p.id))) { mat.set(p.id, { s: "done", t: "Fab complete (from the JP Fab Tracker – not taken from the yard)" }); return; }
       done.push({ id: p.id, size: Y.normSize(p.data.size), len: p.data.length, raw: "", qty: 1, date: p.data.fabComplete, key: p.project + "|" + String(p.sort).padStart(12, "0") });
     });
     done.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
@@ -754,11 +755,12 @@
     try {
       const [rs, fs] = await Promise.all([
         restAll("/rest/v1/raw_steel?select=id,item_type,size,length,qty&order=id"),
-        rest("/rest/v1/app_settings?select=id,data&or=(id.like.fab-feed-*,id.eq.fab-projects)"),
+        rest("/rest/v1/app_settings?select=id,data&or=(id.like.fab-feed-*,id.eq.fab-projects,id.eq.fab-yard-exclude)"),
       ]);
       storedRows = (rs || []).map((x) => ({ ...x, item_type: x.item_type || "steel", length: x.length || "" }));
       const m = new Map();
-      (fs || []).forEach((x) => { if (x.id === "fab-projects") { const o = (x.data && x.data.order) || []; o.forEach((n) => { if (!projOrder.includes(n)) projOrder.push(n); }); } else if (x.data && x.data.sheet) m.set(x.id.slice(9), x.data); });
+      yardSkip = new Set();
+      (fs || []).forEach((x) => { if (x.id === "fab-yard-exclude") { ((x.data && x.data.ids) || []).forEach((i) => yardSkip.add(String(i))); return; } if (x.id === "fab-projects") { const o = (x.data && x.data.order) || []; o.forEach((n) => { if (!projOrder.includes(n)) projOrder.push(n); }); } else if (x.data && x.data.sheet) m.set(x.id.slice(9), x.data); });
       feeds = m;
       let fp = null;
       try { fp = await restAll("/rest/v1/fab_pieces?select=id,project,sort,data&order=project,sort"); tableMissing = false; }
