@@ -344,7 +344,7 @@ td.added { white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular
 .datamenu > summary::-webkit-details-marker { display:none; }
 .datamenu[open] > summary { border-color:var(--ink); }
 .dmpanel { position:absolute; right:0; top:calc(100% + 6px); z-index:20; display:grid; gap:6px; padding:8px; min-width:210px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); }
-.dmpanel .btn { justify-content:flex-start; width:100%; }
+.dmpanel .btn { justify-content:flex-start; width:100%; text-decoration:none; color:var(--ink); box-sizing:border-box; }
 @media (max-width: 860px) { .dmpanel { right:auto; left:0; } }
 .fabbtn { background:#e3f5e6; border-color:#9fd3a8; color:#1f4d2b; font-weight:600; }
 @media (prefers-color-scheme: dark) { .fabbtn { background:#1f3a26; border-color:#3f7a4c; color:#cdeed3; } }
@@ -384,7 +384,8 @@ details.ign summary { cursor:pointer; color:var(--muted); }
       </div>
     </div>
     <div class="actions">
-      <nav class="pagenav" aria-label="Pages"><a href="./">Shipments</a><a href="yard.html" aria-current="page">Yard Inventory</a><a href="fab.html">Fab Tracker</a></nav>
+      <nav class="pagenav" aria-label="Pages"><a href="./">Shipments</a><a href="yard.html" aria-current="page">Yard Inventory</a></nav>
+      <details class="datamenu" id="dataMenu"><summary class="btn">Data <span aria-hidden="true">▾</span></summary><div class="dmpanel" role="menu"><a class="btn" role="menuitem" href="fab.html">Fab Tracker</a></div></details>
     </div>
   </header>
   <div class="toolbar">
@@ -1203,5 +1204,6 @@ details.ign summary { cursor:pointer; color:var(--muted); }
   if (!API || !KEY) setSync(false, "Not connected (config.js)"); else { refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 30000); }
 })();
 </script>
+<script>document.addEventListener("click",function(e){var m=document.getElementById("dataMenu");if(m&&m.open&&!e.target.closest("#dataMenu"))m.open=false;});</script>
 </body>
 </html>

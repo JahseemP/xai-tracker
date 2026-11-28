@@ -299,6 +299,13 @@ td.added { white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular
 .pagenav { display:inline-flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; background:var(--panel); }
 .pagenav a { padding:8px 14px; color:var(--muted); text-decoration:none; font-weight:500; }
 .pagenav a[aria-current="page"] { background:var(--ink); color:var(--bg); }
+.datamenu { position:relative; }
+.datamenu > summary { list-style:none; cursor:pointer; font-weight:600; }
+.datamenu > summary::-webkit-details-marker { display:none; }
+.datamenu[open] > summary { border-color:var(--ink); }
+.dmpanel { position:absolute; right:0; top:calc(100% + 6px); z-index:20; display:grid; gap:6px; padding:8px; min-width:210px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); }
+.dmpanel .btn { justify-content:flex-start; width:100%; text-decoration:none; color:var(--ink); box-sizing:border-box; }
+@media (max-width: 860px) { .dmpanel { right:auto; left:0; } }
 </style>
 </head>
 <body>
@@ -312,7 +319,8 @@ td.added { white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular
       </div>
     </div>
     <div class="actions">
-      <nav class="pagenav" aria-label="Pages"><a href="./" aria-current="page">Shipments</a><a href="yard.html">Yard Inventory</a><a href="fab.html">Fab Tracker</a></nav>
+      <nav class="pagenav" aria-label="Pages"><a href="./" aria-current="page">Shipments</a><a href="yard.html">Yard Inventory</a></nav>
+      <details class="datamenu" id="dataMenu"><summary class="btn">Data <span aria-hidden="true">▾</span></summary><div class="dmpanel" role="menu"><a class="btn" role="menuitem" href="fab.html">Fab Tracker</a></div></details>
       <button class="btn" id="exportBtn" type="button">Export to Excel</button>
       <button class="btn primary" id="newBtn" type="button">+ New manifest</button>
     </div>
@@ -1629,5 +1637,6 @@ td.added { white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular
   })();
 })();
 </script>
+<script>document.addEventListener("click",function(e){var m=document.getElementById("dataMenu");if(m&&m.open&&!e.target.closest("#dataMenu"))m.open=false;});</script>
 </body>
 </html>
