@@ -384,11 +384,6 @@ details.ign summary { cursor:pointer; color:var(--muted); }
       </div>
     </div>
     <div class="actions">
-      <details class="datamenu" id="dataMenu"><summary class="btn">Data <span aria-hidden="true">▾</span></summary>
-        <div class="dmpanel" role="menu">
-          <button class="btn fabbtn" id="fabBtn" type="button" role="menuitem" title="Upload the fab tracker (.xlsx). Pieces marked Fab complete subtract from the yard.">⇪ Upload fab tracker</button>
-          <a class="btn" id="fabTpl" role="menuitem" href="fab-tracker.xlsm" download="JP Fab Tracker.xlsm">JP Fab Tracker</a>
-        </div></details><input type="file" id="fabFile" accept=".xlsx,.xlsm,.xls,.ods,.csv" hidden>
       <nav class="pagenav" aria-label="Pages"><a href="./">Shipments</a><a href="yard.html" aria-current="page">Yard Inventory</a><a href="fab.html">Fab Tracker</a></nav>
     </div>
   </header>
@@ -1201,20 +1196,6 @@ details.ign summary { cursor:pointer; color:var(--muted); }
   $("closeSheet").onclick = $("cancelBtn").onclick = $("scrim").onclick = closeForm;
   $("saveBtn").onclick = () => (sheetMode === "import" ? applyImport() : saveForm());
   // Download the tracker as a plain file so Edge/Chrome save it instead of opening Excel in the browser.
-  $("fabTpl").onclick = async (e) => {
-    e.preventDefault(); $("dataMenu").open = false;
-    try {
-      const res = await fetch("fab-tracker.xlsm", { cache: "no-store" }); if (!res.ok) throw new Error(res.status);
-      const blob = new Blob([await res.arrayBuffer()], { type: "application/octet-stream" });
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = "JP Fab Tracker.xlsm"; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      toast("JP Fab Tracker saved to your Downloads folder. Before opening it: right-click it → Properties → tick Unblock → OK, so its Update app button works.", 9000);
-    } catch (er) { location.href = "fab-tracker.xlsm"; }
-  };
-  $("fabBtn").onclick = () => { $("dataMenu").open = false; $("fabFile").value = ""; $("fabFile").click(); };
-  document.addEventListener("click", (e) => { if ($("dataMenu").open && !e.target.closest("#dataMenu")) $("dataMenu").open = false; });
-  $("fabFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; onFabFile(f); };
   $("delBtn").onclick = deleteLine;
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("sheet").classList.contains("open") && $("pcDlg").hidden) closeForm(); });
 
