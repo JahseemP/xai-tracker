@@ -10,9 +10,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="config.js?v=202611280847"></script>
+<script src="config.js?v=202611280853"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="yardcore.js?v=202611280847"></script>
+<script src="yardcore.js?v=202611280853"></script>
 <style>
 /* Layout idea: a yard dispatch board. Summary strip and daily chart up top, then a dense manifest log;
    rows open a side sheet for detail and editing. Steel-grey neutrals, safety-amber accent. */
@@ -533,7 +533,7 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
         <div class="vt" role="group" aria-label="View"><button type="button" data-v="grid" aria-pressed="true">▦ Spreadsheet</button><button type="button" data-v="list" aria-pressed="false">☰ List</button><button type="button" data-v="miss" aria-pressed="false">⚠ Missing material</button></div>
         <button class="btn" id="undoBtn" type="button" title="Undo (Ctrl+Z)">↶ Undo</button>
         <button class="btn" id="importBtn" type="button">⇪ Import from Excel</button><input type="file" id="importFile" accept=".xlsx,.xlsm,.xls,.ods,.csv" hidden>
-        <button class="btn" id="exportBtn" type="button">Export to Excel</button>
+        <button class="btn" id="exportBtn" type="button" title="Downloads the project you have open: the tracker, the material missing broken down by beam / column / brace, and every piece missing material">Export to Excel</button>
         <button class="btn" id="projBtn" type="button" title="Rename or delete this project">⋯</button>
       </div>
     </div>
@@ -579,6 +579,6 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
 </div>
 <div class="toast" id="toast" role="status"></div>
 <datalist id="dl-size"></datalist><datalist id="dl-shop"></datalist><datalist id="dl-dh"></datalist><datalist id="dl-type"></datalist><datalist id="dl-grade"></datalist><datalist id="dl-drawings"></datalist>
-<script src="fab.js?v=202611280847"></script>
+<script src="fab.js?v=202611280853"></script>
 </body>
 </html>

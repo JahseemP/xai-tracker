@@ -805,20 +805,68 @@
   }
 
   // ---------- export ----------
+  // Pieces in a project that the yard can't cover right now (same rules as the Missing material tab).
+  function missingPieces(proj) {
+    return projPieces(proj).filter((p) => { const m = mat.get(p.id); return m && (m.s === "out" || m.s === "na") && !isDone(p) && Y.normSize(p.data.size); }).map((p) => {
+      const m = mat.get(p.id);
+      return { p, kind: kindOf(p.data.type), size: Y.normSize(p.data.size), len: String(p.data.length || "").trim(), ft: Y.feetOf(p.data.length) || 0,
+        why: m.s === "na" ? "Not in yard" : /longest/.test(m.t) ? m.t.replace(/^Short – (.)/, (x, c) => c.toUpperCase()) : "All used up" };
+    });
+  }
   function exportXlsx() {
     if (!window.XLSX) { toast("Excel export didn't load. Check your connection."); return; }
-    const wb = XLSX.utils.book_new();
-    projects.forEach((proj) => {
-      const head = COLS.map((c) => (c.k === "active" ? "Active" : c.h));
-      const data = [head].concat(projPieces(proj).map((p) => COLS.map((c) => { if (c.k === "_status") return statusOf(p)[0]; if (c.k === "_material") return (mat.get(p.id) || {}).t || ""; if (c.type === "star") return p.data.active ? "★" : ""; if (c.type === "date") { const d = val(p, c.k); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + "T12:00:00") : d; } return val(p, c.k); })));
-      const ws = XLSX.utils.aoa_to_sheet(data, { cellDates: true });
-      ws["!cols"] = COLS.map((c) => ({ wch: Math.round(c.w / 7) }));
-      for (let r = 1; r < data.length; r++) COLS.forEach((c, j) => { if (c.type === "date") { const cell = ws[XLSX.utils.encode_cell({ r, c: j })]; if (cell && cell.t === "d") cell.z = "m/d/yy"; } });
-      XLSX.utils.book_append_sheet(wb, ws, proj.slice(0, 31).replace(/[\\\/?*\[\]:]/g, "-"));
+    const proj = curProj; if (!proj) { toast("Pick a project first."); return; }
+    const wb = XLSX.utils.book_new(), U = XLSX.utils;
+    const sheetName = (n) => n.slice(0, 31).replace(/[\\\/?*\[\]:]/g, "-");
+    const addSheet = (name, aoa, widths, filterRow) => {
+      const ws = U.aoa_to_sheet(aoa, { cellDates: true });
+      ws["!cols"] = widths.map((w) => ({ wch: w }));
+      if (filterRow != null && aoa.length > filterRow + 1) ws["!autofilter"] = { ref: U.encode_range({ s: { r: filterRow, c: 0 }, e: { r: aoa.length - 1, c: aoa[filterRow].length - 1 } }) };
+      U.book_append_sheet(wb, ws, sheetName(name)); return ws;
+    };
+    const dateOf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + "T12:00:00") : d || "");
+    const kName = (k) => ({ beam: "Beam material", column: "Column material", brace: "Braces", other: "Other" }[k]);
+    const KORDER = ["beam", "column", "brace", "other"];
+
+    // 1) the tracker for this project
+    const head = COLS.map((c) => (c.k === "active" ? "Active" : c.h));
+    const data = [head].concat(projPieces(proj).map((p) => COLS.map((c) => { if (c.k === "_status") return statusOf(p)[0]; if (c.k === "_material") return (mat.get(p.id) || {}).t || ""; if (c.type === "star") return p.data.active ? "★" : ""; if (c.type === "date") return dateOf(val(p, c.k)); return val(p, c.k); })));
+    const ws1 = addSheet(proj, data, COLS.map((c) => Math.round(c.w0 / 7)), 0);
+    for (let r = 1; r < data.length; r++) COLS.forEach((c, j) => { if (c.type === "date") { const cell = ws1[U.encode_cell({ r, c: j })]; if (cell && cell.t === "d") cell.z = "m/d/yy"; } });
+
+    // 2) missing material, broken down by Beam / Column / Brace, then size
+    const miss = missingPieces(proj), today = Y.todayIso();
+    const sum = [[`${proj} – material missing`], [`As of ${today.slice(5, 7)}/${today.slice(8, 10)}/${today.slice(2, 4)} · checked against the Yard Inventory app · ★ active pieces get steel first`], []];
+    sum.push(["Material", "Size", "Pieces", "★ Active", "Lengths needed", "Total ft", "Why", "Piece marks"]);
+    const hdrRow = sum.length - 1;
+    let gN = 0, gA = 0, gFt = 0;
+    KORDER.forEach((k) => {
+      const list = miss.filter((x) => x.kind === k); if (!list.length) return;
+      const bySize = new Map(); list.forEach((x) => { if (!bySize.has(x.size)) bySize.set(x.size, []); bySize.get(x.size).push(x); });
+      let kN = 0, kA = 0, kFt = 0;
+      [...bySize.keys()].sort(Y.sizeSort).forEach((sz) => {
+        const xs = bySize.get(sz), lens = new Map(), why = new Map();
+        xs.forEach((x) => { lens.set(x.len || "no length", (lens.get(x.len || "no length") || 0) + 1); why.set(x.why, (why.get(x.why) || 0) + 1); });
+        const n = xs.length, a = xs.filter((x) => x.p.data.active).length, ftRaw = xs.reduce((t, x) => t + x.ft, 0), ft = Math.round(ftRaw);
+        kN += n; kA += a; kFt += ftRaw;
+        sum.push([kName(k), sz, n, a, [...lens.entries()].sort((p1, p2) => (Y.feetOf(p2[0]) || 0) - (Y.feetOf(p1[0]) || 0)).map(([l, q]) => `${l} ×${q}`).join(", "), ft,
+          [...why.entries()].map(([w, q]) => (why.size > 1 ? `${w} (${q})` : w)).join("; "), [...new Set(xs.map((x) => String(x.p.data.mark || "?")))].join(", ")]);
+      });
+      sum.push([`${kName(k)} total`, "", kN, kA, "", Math.round(kFt), "", ""], []);
+      gN += kN; gA += kA; gFt += kFt;
     });
-    const sh = [["Size", "Pieces lacking material", "Why"]].concat([...shortBy.entries()].map(([s, v]) => [s, v.n, [...v.why.entries()].map(([w, n]) => `${w} (${n})`).join(", ")]));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sh), "Short by size");
-    XLSX.writeFile(wb, `fab-tracker-${Y.todayIso()}.xlsx`);
+    if (gN) sum.push(["ALL MISSING MATERIAL", "", gN, gA, "", Math.round(gFt), "", ""]); else sum.push(["Nothing missing – the yard covers every piece that's left."]);
+    addSheet("Material missing", sum, [18, 12, 8, 9, 46, 9, 34, 60]);
+
+    // 3) every piece that's missing material, one line each
+    const pl = [["Material", "DH", "Piece mark", "Type", "Size", "Length", "Feet", "Fab shop", "Site need", "★ Active", "Why"]].concat(
+      miss.sort((a, b) => KORDER.indexOf(a.kind) - KORDER.indexOf(b.kind) || Y.sizeSort(a.size, b.size) || a.p.sort - b.p.sort)
+        .map((x) => [kName(x.kind), x.p.data.dh || "", x.p.data.mark || "", x.p.data.type || "", x.size, x.len, x.ft ? Math.round(x.ft * 100) / 100 : "", x.p.data.shop || "", dateOf(x.p.data.siteNeed), x.p.data.active ? "★" : "", x.why]));
+    const ws3 = addSheet("Missing – by piece", pl, [16, 14, 12, 12, 11, 13, 7, 24, 10, 8, 34], 0);
+    for (let r = 1; r < pl.length; r++) { const cell = ws3[U.encode_cell({ r, c: 8 })]; if (cell && cell.t === "d") cell.z = "m/d/yy"; }
+
+    XLSX.writeFile(wb, `${proj.replace(/[\\\/?*\[\]:"<>|]/g, "-")} fab tracker ${today}.xlsx`);
+    toast(`Exported ${proj}: ${fmt(projPieces(proj).length)} pieces, ${fmt(gN)} missing material.`);
   }
 
   // ---------- Supabase ----------
