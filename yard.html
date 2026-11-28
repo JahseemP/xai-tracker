@@ -590,7 +590,8 @@ details.ign summary { cursor:pointer; color:var(--muted); }
     document.querySelectorAll("[data-type]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.type === stType)));
     $("yTitle").textContent = stType === "bolts" ? "Bolts" : "Raw steel";
     $("thBy").textContent = st.kind === "fab" ? "Completed by" : st.kind === "out" ? "Shipped by" : st.kind === "in" ? "Received by" : "Received / shipped by";
-    const appInfo = !isBolt(stType) && appFab.length ? `Fab Tracker page: <strong>${fmt(appFab.length)}</strong> Lakeview pieces fab complete since 11/22` : "";
+    const nY = lastIgn ? [...lastIgn.notYard.entries()].sort((a, b) => b[1] - a[1]) : [];
+    const appInfo = !isBolt(stType) && appFab.length ? `Fab Tracker page: <strong>${fmt(appFab.length)}</strong> Lakeview pieces fab complete since 11/22` + (nY.length ? ` · <span style="color:var(--warn)" title="These sizes have never been logged as received here, so the pieces can't come out of the yard. Log the steel received (same size) and they will.">⚠ not taken – size never received: ${nY.map(([sz, n]) => `<strong>${esc(sz)}</strong> ×${fmt(n)}`).join(", ")}</span>` : "") : "";
     $("feedInfo").innerHTML = (appInfo ? appInfo + (feeds.size ? " · " : "") : "") + (!isBolt(stType) && [...feeds.values()].some((f) => !f.retired) ? "Fab tracker last sent: " + [...feeds.values()].filter((f) => !f.retired).map((f) => { const d = new Date(f.sent); return `<strong>${esc(f.sheet)}</strong> ${isNaN(d) ? "" : esc(d.toLocaleString("en-US", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }))}${f.by ? " by " + esc(f.by) : ""}${f.via === "excel" ? " (Excel button)" : ""}${Number(f.v) >= 2 ? "" : ' <span class="out">— sent before the Lakeview-only rule, not counted. Send it again.</span>'}`; }).join(" · ") : "");
     $("thSize").textContent = T().sizeH; $("thLen").textContent = T().lenH;
     document.querySelectorAll("[data-range]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === st.range)));
@@ -928,8 +929,9 @@ details.ign summary { cursor:pointer; color:var(--muted); }
   }
   function recompute() {
     if (!feeds.size && !appFab.length) { allRows = storedRows.slice(); return; }
-    const d = derive(feeds); allRows = d.base.concat(d.lines);
+    const d = derive(feeds); allRows = d.base.concat(d.lines); lastIgn = d.ign;
   }
+  let lastIgn = null;
 
   // ---- cutting: which bar each fab piece came from, and the drop left over ----
   const DROP_MIN_FT = 5, KERF_FT = 0.125 / 12; // drops 5 ft and longer go back to the yard; 1/8" saw kerf per cut
@@ -943,6 +945,9 @@ details.ign summary { cursor:pointer; color:var(--muted); }
   function simulateCuts(pieces, base) {
     const steel = base.filter((r) => r.item_type === "steel");
     const steelIn = new Set(steel.filter((r) => !isFab(r) && !isOut(r)).map((r) => r.size));
+    // match the tracker's size to however it was typed when received (W21X48, 21x48, W-21x48 … = W21x48)
+    const yardName = new Map(); steel.forEach((r) => { if (!isFab(r) && !isOut(r)) { const k = normSize(r.size); if (!yardName.has(k)) yardName.set(k, r.size); } });
+    pieces = pieces.map((p) => { const y = yardName.get(normSize(p.size)); return y && y !== p.size ? { ...p, size: y } : p; });
     const inv = new Map(), stdLens = new Map();
     const invOf = (s) => { if (!inv.has(s)) inv.set(s, new Map()); return inv.get(s); };
     steel.forEach((r) => { const m = invOf(r.size); m.set(r.length, (m.get(r.length) || 0) + Number(r.qty || 0)); if (!isFab(r) && !isOut(r) && r.length) { if (!stdLens.has(r.size)) stdLens.set(r.size, new Set()); stdLens.get(r.size).add(r.length); } });
@@ -1153,7 +1158,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
     try {
       const r = await rest("/rest/v1/raw_steel?select=*&order=rec_date.desc&limit=10000");
       if (r && r.length) hasByCol = r.some((x) => "by_name" in x);
-      storedRows = (r || []).map((x) => ({ ...x, item_type: x.item_type || "steel", size: (x.item_type || "steel") === "steel" ? String(x.size || "").trim().replace(/^([A-Za-z]+)-(?=\d)/, (m, l) => l.toUpperCase()) : x.size, unit: x.unit || "pcs", rec_date: String(x.rec_date).slice(0, 10), qty: Number(x.qty || 0), lbs_each: x.lbs_each == null ? null : Number(x.lbs_each), ref: x.ref || "", notes: x.notes || "", length: x.length || "" }));
+      storedRows = (r || []).map((x) => ({ ...x, item_type: x.item_type || "steel", size: (x.item_type || "steel") === "steel" ? normSize(x.size) : x.size, unit: x.unit || "pcs", rec_date: String(x.rec_date).slice(0, 10), qty: Number(x.qty || 0), lbs_each: x.lbs_each == null ? null : Number(x.lbs_each), ref: x.ref || "", notes: x.notes || "", length: x.length || "" }));
       try {
         const fs = await rest("/rest/v1/app_settings?select=id,data&or=(id.like.fab-feed-*,id.eq.fab-import,id.eq.fab-yard-exclude)");
         const m = new Map();
