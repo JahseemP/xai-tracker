@@ -209,9 +209,11 @@
     else if (c.type === "star") { v = p.data.active ? "★" : "☆"; cls.push("star"); if (p.data.active) cls.push("on"); }
     else if (c.type === "date") { const d = val(p, c.k); v = /^\d{4}-\d{2}-\d{2}$/.test(d) ? shortDate(d) : d; cls.push("dt"); if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) cls.push("bad"); }
     else { v = val(p, c.k); if (c.mono) cls.push("mono"); }
+    let tip = v;
+    if (c.k === "shipped" && p.data.shipAuto && !p.data.shipManual) { cls.push("auto"); tip = v + " – from manifest " + p.data.shipAuto; }
     const b = selBox(); if (r >= b.r0 && r <= b.r1 && ci >= b.c0 && ci <= b.c1) cls.push("sel");
     if (r === cur.r && ci === cur.c) cls.push("cur");
-    return `<td class="${cls.join(" ")}${fzCls(ci)}"${fzAttr(ci)} data-r="${r}" data-c="${ci}" title="${esc(v)}">${esc(v)}</td>`;
+    return `<td class="${cls.join(" ")}${fzCls(ci)}"${fzAttr(ci)} data-r="${r}" data-c="${ci}" title="${esc(tip)}">${esc(v)}</td>`;
   }
   function renderGrid() {
     const sc = $("gscroll"), b = selBox();
@@ -268,7 +270,9 @@
       const old = p.data[k] == null ? (k === "active" ? false : "") : p.data[k];
       if (old === v) return;
       undo.push({ id, k, v: old });
-      p.data[k] = v; queueSave(p, { [k]: v });
+      p.data[k] = v;
+      if (k === "shipped") { p.data.shipManual = !!v; p.data.shipAuto = ""; queueSave(p, { shipped: v, shipManual: !!v, shipAuto: "" }); }
+      else queueSave(p, { [k]: v });
     });
     if (record && undo.length) undoStack.push({ t: "set", ch: undo });
     return undo.length;
@@ -320,6 +324,41 @@
       else { setSave("err", "Not saved – connection problem, retrying…"); setTimeout(scheduleSave, 8000); }
     } finally { saving = false; }
   }
+  // ---------- shipped date from the shipment manifests ----------
+  // A piece mark listed on a manifest gets that manifest's date in "Shipped". Marks are matched like
+  // B-2065 = B2065; "B-2065-05" or "5 of 7" means the 5th B2065 row. A date typed in by hand always wins
+  // (clear the cell to hand it back to the manifests).
+  let manifests = null;
+  const mkKey = (s) => String(s || "").toUpperCase().replace(/\s+/g, "").replace(/^([A-Z]+)-(?=\d)/, "$1");
+  function syncShipped() {
+    if (!manifests) return 0;
+    const groups = new Map();
+    [...pieces.values()].sort((a, b) => projects.indexOf(a.project) - projects.indexOf(b.project) || a.sort - b.sort)
+      .forEach((p) => { const k = mkKey(p.data.mark); if (!k) return; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
+    const evs = [];
+    manifests.filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.date)).sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no, undefined, { numeric: true })).forEach((m) => {
+      m.items.forEach((it) => {
+        if (!Array.isArray(it) || /[,&]/.test(String(it[0] || ""))) return;
+        let k = mkKey(it[0]), copy = null; if (!k) return;
+        if (!groups.has(k)) { const mm = k.match(/^(.*\d)-(\d{1,3})$/); if (mm && groups.has(mm[1])) { k = mm[1]; copy = Number(mm[2]); } }
+        if (!groups.has(k)) return;
+        if (copy == null) { const pc = String(it[1] || "").match(/^\s*(\d+)\s*of\s*\d+/i); if (pc) copy = Number(pc[1]); }
+        const q = Math.max(1, Math.round(Number(it[2]) || 1));
+        for (let u = 0; u < q; u++) evs.push({ k, copy: q === 1 ? copy : null, d: m.date, no: m.no });
+      });
+    });
+    const want = new Map(), taken = new Set();
+    evs.forEach((e) => { if (!e.copy) return; const p = groups.get(e.k)[e.copy - 1]; if (p && !taken.has(p.id)) { taken.add(p.id); want.set(p.id, e); } else e.copy = null; });
+    evs.forEach((e) => { if (e.copy && want.get(groups.get(e.k)[e.copy - 1]?.id) === e) return; const p = groups.get(e.k).find((x) => !taken.has(x.id)); if (p) { taken.add(p.id); want.set(p.id, e); } });
+    let n = 0;
+    pieces.forEach((p) => {
+      if (p.data.shipManual) return;
+      const w = want.get(p.id);
+      if (w) { if (p.data.shipped !== w.d || p.data.shipAuto !== w.no) { p.data.shipped = w.d; p.data.shipAuto = w.no; if (sessionCode) queueSave(p, { shipped: w.d, shipAuto: w.no }); n++; } }
+      else if (p.data.shipAuto) { p.data.shipped = ""; p.data.shipAuto = ""; if (sessionCode) queueSave(p, { shipped: "", shipAuto: "" }); n++; }
+    });
+    return n;
+  }
   let recalcT = null;
   function afterChange() { clearTimeout(recalcT); renderGridOrList(); recalcT = setTimeout(() => { computeMaterial(); renderAll(); }, 250); }
   function renderGridOrList() { rebuildProjects(); computeRows(); renderFilterBar(); if (view === "grid") renderGrid(); else renderList(); }
@@ -327,7 +366,8 @@
   // ---------- grid interaction ----------
   const sc = $("gscroll");
   let dragging = false, editor = null;
-  sc.addEventListener("scroll", () => { if (editor) commitEdit(); renderGrid(); });
+  let editStartT = 0;
+  sc.addEventListener("scroll", () => { if (editor && Date.now() - editStartT < 300) return; if (editor) commitEdit(); renderGrid(); });
   sc.addEventListener("mousedown", (e) => {
     if (e.button === 2) { const td = e.target.closest("td[data-r]"); if (td) { const r = +td.dataset.r, c = +td.dataset.c, b = selBox(); if (!(r >= b.r0 && r <= b.r1 && c >= b.c0 && c <= b.c1)) { sel = { r0: r, c0: c, r1: r, c1: c }; cur = { r, c }; renderGrid(); } } return; }
     const rn = e.target.closest("th.rn[data-r]");
@@ -400,7 +440,7 @@
     inp.style.width = Math.max(c.w, 120) + "px"; inp.style.height = rect.height + "px";
     const curVal = p ? (c.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(val(p, c.k)) ? shortDate(val(p, c.k)) : val(p, c.k)) : "";
     inp.value = initial != null ? initial : curVal;
-    sc.appendChild(inp); inp.focus(); if (initial == null) inp.select(); else inp.setSelectionRange(inp.value.length, inp.value.length);
+    sc.appendChild(inp); editStartT = Date.now(); inp.focus({ preventScroll: true }); if (initial == null) inp.select(); else inp.setSelectionRange(inp.value.length, inp.value.length);
     editor = { inp, r: cur.r, c: cur.c };
     inp.addEventListener("keydown", (e) => {
       e.stopPropagation(); // the grid below must not see these keys too
@@ -753,10 +793,12 @@
   let lastLocalSave = 0, tableMissing = false;
   async function refresh(full) {
     try {
-      const [rs, fs] = await Promise.all([
+      const [rs, fs, ms] = await Promise.all([
         restAll("/rest/v1/raw_steel?select=id,item_type,size,length,qty&order=id"),
         rest("/rest/v1/app_settings?select=id,data&or=(id.like.fab-feed-*,id.eq.fab-projects,id.eq.fab-yard-exclude)"),
+        rest("/rest/v1/manifests?select=id,data&limit=5000").catch(() => null),
       ]);
+      if (ms) manifests = ms.map((x) => ({ no: String((x.data && x.data.no) || x.id), date: String((x.data && x.data.date) || ""), items: (x.data && Array.isArray(x.data.items)) ? x.data.items : [] }));
       storedRows = (rs || []).map((x) => ({ ...x, item_type: x.item_type || "steel", length: x.length || "" }));
       const m = new Map();
       yardSkip = new Set();
@@ -777,6 +819,7 @@
       loaded = true;
       setSync(!tableMissing, tableMissing ? "Setup needed: run add-fab-tracker.sql in Supabase" : "Live · refreshes every 20 seconds");
     } catch (e) { loaded = true; setSync(false, "Offline · retrying"); }
+    if (!editor && !saveQ.size) syncShipped();
     computeMaterial();
     if (!editor && !dragging) renderAll();
   }
