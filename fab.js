@@ -215,7 +215,16 @@
     if (r === cur.r && ci === cur.c) cls.push("cur");
     return `<td class="${cls.join(" ")}${fzCls(ci)}"${fzAttr(ci)} data-r="${r}" data-c="${ci}" title="${esc(tip)}">${esc(v)}</td>`;
   }
+  // Stretch the columns to fill the sheet when there's room (never narrower than their normal width).
+  COLS.forEach((c) => { c.w0 = c.w; });
+  function fitCols() {
+    const el = $("gscroll"); if (!el || el.hidden) return;
+    const avail = el.clientWidth - 44, base = COLS.reduce((a, c) => a + c.w0, 0), k = Math.max(1, avail / base);
+    let used = 0; COLS.forEach((c, i) => { c.w = i === COLS.length - 1 ? Math.max(c.w0, Math.floor(avail - used)) : Math.floor(c.w0 * k); used += c.w; });
+  }
+  addEventListener("resize", () => { if (view === "grid") renderGrid(); });
   function renderGrid() {
+    fitCols();
     const sc = $("gscroll"), b = selBox();
     const total = rows.length + 1; // + "add row" line
     const first = Math.max(0, Math.floor(sc.scrollTop / ROWH) - OVERSCAN), last = Math.min(total - 1, Math.ceil((sc.scrollTop + sc.clientHeight) / ROWH) + OVERSCAN);
@@ -257,6 +266,7 @@
   function renderMissing2() {
     const byProj = new Map();
     pieces.forEach((p) => {
+      if (p.project !== curProj) return;
       const m = mat.get(p.id); if (!m || (m.s !== "out" && m.s !== "na") || isDone(p)) return;
       const size = Y.normSize(p.data.size); if (!size) return;
       if (!byProj.has(p.project)) byProj.set(p.project, new Map());
@@ -271,8 +281,8 @@
     });
     const order = projects.filter((n) => byProj.has(n)).concat([...byProj.keys()].filter((n) => !projects.includes(n)));
     let total = 0, totalFt = 0; byProj.forEach((g) => g.forEach((v) => { total += v.n; totalFt += v.ft; }));
-    let h = `<div class="miss"><p class="hint">Pieces not fab complete that the yard can't cover right now, by project. Same order the material is handed out: ★ active pieces first, then top to bottom. Click a row to see those pieces in the spreadsheet.</p>`;
-    h += `<div class="sum"><span><strong>${fmt(total)}</strong> pieces missing material</span><span><strong>${fmt(Math.round(totalFt))}</strong> ft of steel</span><span><strong>${fmt(order.length)}</strong> project${order.length === 1 ? "" : "s"}</span></div>`;
+    let h = `<div class="miss"><p class="hint">${esc(curProj)}: pieces not fab complete that the yard can't cover right now. Switch the project tab to see another project. Same order the material is handed out: ★ active pieces first, then top to bottom. Click a row to see those pieces in the spreadsheet.</p>`;
+    h += `<div class="sum"><span><strong>${fmt(total)}</strong> pieces missing material</span><span><strong>${fmt(Math.round(totalFt))}</strong> ft of steel</span></div>`;
     if (!order.length) h += `<div class="empty">${loaded ? "Nothing missing – the yard covers every piece that's left." : "Loading…"}</div>`;
     order.forEach((proj) => {
       const g = byProj.get(proj), sizes = [...g.keys()].sort(Y.sizeSort);

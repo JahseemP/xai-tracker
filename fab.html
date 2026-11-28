@@ -10,9 +10,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="config.js?v=202611280838"></script>
+<script src="config.js?v=202611280844"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="yardcore.js?v=202611280838"></script>
+<script src="yardcore.js?v=202611280844"></script>
 <style>
 /* Layout idea: a yard dispatch board. Summary strip and daily chart up top, then a dense manifest log;
    rows open a side sheet for detail and editing. Steel-grey neutrals, safety-amber accent. */
@@ -371,7 +371,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
 .cbox { padding:6px 10px 2px; }
 .bays { gap:6px; } .bay { padding:5px 9px; gap:2px 8px; } .bay .bar { height:4px; } .bay .bs { font-size:10.5px; }
 
-.wrap { max-width: 1680px; }
+.wrap { max-width: 1840px; }
 .fhead { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; padding:12px 16px 6px; }
 .fhead h2 { font-family:var(--font-display); font-size:22px; text-transform:uppercase; margin:0; letter-spacing:.03em; }
 .kp { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); margin:4px 16px 8px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
@@ -397,7 +397,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
 .pastebox[hidden] { display:none; }
 .pastebox .tag { display:inline-block; border-radius:999px; padding:1px 8px; font-size:12px; font-weight:600; background:#fff; border:1px solid #e6cf5c; margin-right:4px; }
 .pastebox a { color:inherit; }
-.fgrid { display:grid; grid-template-columns:minmax(0,1fr) 230px; gap:0 14px; padding:0 16px 14px; }
+.fgrid { display:grid; grid-template-columns:minmax(0,1fr); gap:0 14px; padding:0 16px 14px; }
 .gscroll { position:relative; overflow:auto; height:calc(100vh - 330px); min-height:360px; border:1px solid #c9ced6; border-radius:6px; background:var(--panel); outline:none; }
 .gscroll:focus-visible { box-shadow:0 0 0 2px var(--accent); }
 table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:12.5px; user-select:none; }
@@ -545,7 +545,7 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
         <div id="listView" hidden></div>
         <div id="missView" hidden></div>
       </div>
-      <aside class="side" id="side"></aside>
+      <aside class="side" id="side" hidden></aside>
     </div>
     <div class="keys" id="keys"><kbd>Enter</kbd> next row · <kbd>Tab</kbd> next column · <kbd>F2</kbd> or double-click to edit · <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> blocks · <kbd>Ctrl</kbd>+<kbd>D</kbd> fill down · <kbd>Delete</kbd> clear · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · right-click for insert / delete rows · paste below the last row to add pieces · paste with the header row and columns line up by name · <span style="color:#375623;font-weight:600">green columns fill themselves in</span></div>
   </section>
@@ -577,6 +577,6 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
 </div>
 <div class="toast" id="toast" role="status"></div>
 <datalist id="dl-size"></datalist><datalist id="dl-shop"></datalist><datalist id="dl-dh"></datalist><datalist id="dl-type"></datalist><datalist id="dl-grade"></datalist><datalist id="dl-drawings"></datalist>
-<script src="fab.js?v=202611280838"></script>
+<script src="fab.js?v=202611280844"></script>
 </body>
 </html>
