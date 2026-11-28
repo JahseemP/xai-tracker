@@ -52,7 +52,7 @@
   const pieces = new Map();
   let projects = [], curProj = "", view = "grid";
   let storedRows = [], feeds = new Map(), yardSkip = new Set(), mat = new Map(), shortBy = new Map(), loaded = false;
-  const st = { f: "all", m: "", q: "", size: "", colf: {}, sort: null }; // colf: column -> Set of values shown; sort: {k, dir}
+  const st = { f: "all", m: "", t: "", q: "", size: "", colf: {}, sort: null }; // colf: column -> Set of values shown; sort: {k, dir}
   let projOrder = [];
   try { curProj = localStorage.getItem("xai-fab-project") || ""; view = localStorage.getItem("xai-fab-view") || "grid"; } catch (e) { /* storage blocked */ }
 
@@ -77,7 +77,7 @@
   // rows shown = current project, filtered
   let rows = [];
   const colFiltersOn = () => Object.keys(st.colf).length > 0;
-  const filtersOn = () => st.f !== "all" || st.m || st.q.trim() || st.size || colFiltersOn();
+  const filtersOn = () => st.f !== "all" || st.m || st.t || st.q.trim() || st.size || colFiltersOn();
   // What a cell shows, for the column filters (Excel-style)
   const MATLAB = { ok: "In stock", low: "Low", out: "Out", na: "Out (not in yard)", done: "Done", other: "Other shop" };
   function valueOf(p, k) {
@@ -108,6 +108,7 @@
       if (st.f === "if" && s !== "if") return false;
       if (st.f === "fc" && !isDone(p)) return false;
       const m = mat.get(p.id);
+      if (st.t && kindOf(p.data.type) !== st.t) return false;
       if (st.m === "active" && !p.data.active) return false;
       if (st.m === "out" && !(m && (m.s === "out" || m.s === "na"))) return false;
       if (st.m === "low" && !(m && m.s === "low")) return false;
@@ -174,6 +175,7 @@
     renderTabs(); renderKpis(); renderSide(); renderDatalists();
     document.querySelectorAll("[data-f]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === st.f)));
     document.querySelectorAll("[data-m]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === st.m)));
+    document.querySelectorAll("[data-t]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.t === st.t)));
     document.querySelectorAll("[data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === view)));
     $("gscroll").hidden = view !== "grid"; $("fbar").hidden = view !== "grid"; $("keys").hidden = view !== "grid"; $("listView").hidden = view !== "list"; $("missView").hidden = view !== "miss";
     $("pTitle").textContent = curProj || "Fab Tracker";
@@ -692,6 +694,7 @@
     const parts = [];
     if (st.f !== "all") parts.push({ ns: "Not started", if: "In fab", fc: "Fab complete" }[st.f]);
     if (st.m) parts.push({ active: "★ Active", out: "Material: Out", low: "Material: Low" }[st.m]);
+    if (st.t) parts.push("Type: " + { beam: "Beams", column: "Columns", brace: "L Brace" }[st.t]);
     if (st.size) parts.push("Size " + st.size);
     if (st.q.trim()) parts.push("Search “" + st.q.trim().slice(0, 30) + "”");
     Object.entries(st.colf).forEach(([k, set]) => { const c = COLS.find((x) => x.k === k); parts.push((c.k === "active" ? "★" : c.h) + ": " + (set.size <= 3 ? [...set].join(", ") : set.size + " values")); });
@@ -707,11 +710,12 @@
     const pb = t.closest("[data-p]"); if (pb) { curProj = pb.dataset.p; try { localStorage.setItem("xai-fab-project", curProj); } catch (er) { /* */ } sel = { r0: 0, c0: 1, r1: 0, c1: 1 }; cur = { r: 0, c: 1 }; sc.scrollTop = 0; newIds = new Set(); st.colf = {}; renderAll(); return; }
     if (t.id === "addProj") { addProject(); return; }
     const fb = t.closest("[data-f]"); if (fb) { st.f = fb.dataset.f; renderAll(); return; }
+    const tb = t.closest("[data-t]"); if (tb) { st.t = st.t === tb.dataset.t ? "" : tb.dataset.t; filtered(); return; }
     const mb = t.closest("[data-m]"); if (mb) { st.m = st.m === mb.dataset.m ? "" : mb.dataset.m; renderAll(); return; }
     const vb = t.closest("[data-v]"); if (vb) { view = vb.dataset.v; try { localStorage.setItem("xai-fab-view", view); } catch (er) { /* */ } renderAll(); return; }
     const sb = t.closest("#side [data-size]"); if (sb) { st.size = st.size === sb.dataset.size ? "" : sb.dataset.size; renderAll(); return; }
     if (t.id === "clrSize") { e.preventDefault(); st.size = ""; renderAll(); return; }
-    if (t.id === "clearAll") { st.f = "all"; st.m = ""; st.size = ""; st.q = ""; $("q").value = ""; st.colf = {}; st.sort = null; filtered(); return; }
+    if (t.id === "clearAll") { st.f = "all"; st.m = ""; st.t = ""; st.size = ""; st.q = ""; $("q").value = ""; st.colf = {}; st.sort = null; filtered(); return; }
     if (t.id === "undoPaste") { e.preventDefault(); undo(); return; }
     if (t.id === "hidePaste") { e.preventDefault(); $("pasteBox").hidden = true; return; }
     if (t.id === "saveState" && /retry/.test(t.textContent)) { scheduleSave(); return; }

@@ -10,9 +10,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="config.js?v=202611280853"></script>
+<script src="config.js?v=202611280924"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="yardcore.js?v=202611280853"></script>
+<script src="yardcore.js?v=202611280924"></script>
 <style>
 /* Layout idea: a yard dispatch board. Summary strip and daily chart up top, then a dense manifest log;
    rows open a side sheet for detail and editing. Steel-grey neutrals, safety-amber accent. */
@@ -490,6 +490,7 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
 .miss .sum { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 4px 0 2px; }
 .miss .sum strong { color: var(--ink); }
 .miss .why { white-space: nowrap; font-size: 12px; }
+.chip.tk[aria-pressed="true"] { background: #1d4f8a; border-color: #1d4f8a; color: #fff; }
 .miss .mk { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
 .miss .mk .n { color: var(--muted); font-size: 11.5px; } .miss .mk [aria-pressed="true"] .n { color: inherit; opacity: .8; }
 </style>
@@ -517,6 +518,10 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
       <button class="chip" data-m="active" aria-pressed="false">★ Active</button>
       <button class="chip" data-m="out" aria-pressed="false">Material: Out</button>
       <button class="chip" data-m="low" aria-pressed="false">Low</button>
+      <span style="width:8px"></span>
+      <button class="chip tk" data-t="beam" aria-pressed="false">Beams</button>
+      <button class="chip tk" data-t="column" aria-pressed="false">Columns</button>
+      <button class="chip tk" data-t="brace" aria-pressed="false">L Brace</button>
     </div>
     <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2"/></svg><input id="q" type="text" placeholder="Search piece mark, size, xref… or paste a list of piece marks" autocomplete="off" data-lpignore="true" data-1p-ignore aria-label="Search pieces"></label>
   </div>
@@ -579,6 +584,6 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
 </div>
 <div class="toast" id="toast" role="status"></div>
 <datalist id="dl-size"></datalist><datalist id="dl-shop"></datalist><datalist id="dl-dh"></datalist><datalist id="dl-type"></datalist><datalist id="dl-grade"></datalist><datalist id="dl-drawings"></datalist>
-<script src="fab.js?v=202611280853"></script>
+<script src="fab.js?v=202611280924"></script>
 </body>
 </html>
