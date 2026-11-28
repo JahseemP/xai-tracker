@@ -444,6 +444,27 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
 .spill.fc, .spill.in { background:var(--good-soft); color:var(--good); } .spill.if, .spill.tr { background:#fff1c2; color:#8a5a00; } .spill.ns { background:var(--line); color:var(--muted); }
 .mdet { font-size:11px; color:var(--muted); }
 .keys { margin:0 16px 12px; font-size:12px; color:var(--muted); } .keys kbd { border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 5px; background:var(--panel); font-family:var(--font-mono); font-size:11px; }
+.g thead tr.nh th { padding-right:2px; }
+.g thead tr.nh th .hn { display:inline-block; max-width:calc(100% - 20px); overflow:hidden; text-overflow:ellipsis; vertical-align:middle; }
+.fb { float:right; border:0; background:rgba(255,255,255,.14); color:#fff; border-radius:3px; width:17px; height:17px; padding:0; margin-top:3px; font-size:11px; line-height:17px; cursor:pointer; }
+.fb:hover { background:rgba(255,255,255,.3); } .fb.on { background:#f5b301; color:#1f1f1f; font-weight:700; }
+.ltable th .fb { background:var(--line); color:var(--ink); margin-left:4px; float:none; } .ltable th .fb.on { background:#f5b301; }
+.fmenu { position:fixed; z-index:45; width:270px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:6px; font-size:13px; }
+.fmenu[hidden] { display:none; }
+.fmenu .fmh { font-weight:700; padding:4px 8px; font-family:var(--font-display); text-transform:uppercase; letter-spacing:.03em; }
+.fmenu > button { display:block; width:100%; text-align:left; border:0; background:none; padding:6px 8px; font:inherit; color:var(--ink); border-radius:5px; cursor:pointer; }
+.fmenu > button:hover { background:var(--accent-soft); }
+.fmenu hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
+.fmenu input[type=text] { width:100%; box-sizing:border-box; padding:6px 8px; border:1px solid var(--line); border-radius:5px; background:var(--bg); color:var(--ink); font:inherit; margin:2px 0 4px; }
+.fmenu .fall { display:block; padding:3px 8px; }
+.fmlist { max-height:260px; overflow:auto; border:1px solid var(--line); border-radius:5px; padding:2px 0; }
+.fmlist label { display:block; padding:3px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+.fmlist label[hidden] { display:none; }
+.fmlist label:hover { background:var(--accent-soft); }
+.fmenu .actions { justify-content:flex-end; margin-top:6px; gap:6px; }
+.filterbar { margin:0 16px 8px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:13px; }
+.filterbar[hidden] { display:none; }
+.filterbar .ftag { background:#fff3c4; border:1px solid #e6cf5c; color:#5c4a00; border-radius:999px; padding:1px 9px; font-size:12px; }
 .ctx { position:fixed; z-index:40; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow); padding:4px; min-width:200px; }
 .ctx[hidden] { display:none; }
 .ctx button { display:block; width:100%; text-align:left; border:0; background:none; padding:7px 10px; font:inherit; color:var(--ink); border-radius:5px; cursor:pointer; }
@@ -502,6 +523,7 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
       </div>
     </div>
     <div class="kp" id="kp"></div>
+    <div class="filterbar" id="filterBar" hidden></div>
     <div class="pastebox" id="pasteBox" hidden></div>
     <div class="fbar" id="fbar"><span class="ref" id="fRef">A1</span><span class="fx">fx</span><span class="val" id="fVal"></span></div>
     <div class="fgrid">
@@ -515,6 +537,7 @@ table.g { border-collapse:separate; border-spacing:0; table-layout:fixed; font-s
   </section>
 </div>
 
+<div class="fmenu" id="fmenu" role="dialog" aria-label="Filter column" hidden></div>
 <div class="ctx" id="ctx" role="menu" hidden>
   <button type="button" data-a="star">★ Mark / unmark active</button>
   <hr>

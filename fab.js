@@ -52,7 +52,7 @@
   const pieces = new Map();
   let projects = [], curProj = "", view = "grid";
   let storedRows = [], feeds = new Map(), mat = new Map(), shortBy = new Map(), loaded = false;
-  const st = { f: "all", m: "", q: "", size: "" };
+  const st = { f: "all", m: "", q: "", size: "", colf: {}, sort: null }; // colf: column -> Set of values shown; sort: {k, dir}
   let projOrder = [];
   try { curProj = localStorage.getItem("xai-fab-project") || ""; view = localStorage.getItem("xai-fab-view") || "grid"; } catch (e) { /* storage blocked */ }
 
@@ -76,7 +76,28 @@
 
   // rows shown = current project, filtered
   let rows = [];
-  const filtersOn = () => st.f !== "all" || st.m || st.q.trim() || st.size;
+  const colFiltersOn = () => Object.keys(st.colf).length > 0;
+  const filtersOn = () => st.f !== "all" || st.m || st.q.trim() || st.size || colFiltersOn();
+  // What a cell shows, for the column filters (Excel-style)
+  const MATLAB = { ok: "In stock", low: "Low", out: "Out", na: "Out (not in yard)", done: "Done", other: "Other shop" };
+  function valueOf(p, k) {
+    const c = COLS.find((x) => x.k === k);
+    if (k === "_status") return statusOf(p)[0];
+    if (k === "_material") { const m = mat.get(p.id); return m ? MATLAB[m.s] : "(Blanks)"; }
+    if (c && c.type === "star") return p.data.active ? "★ Active" : "Not active";
+    const v = val(p, k);
+    if (v === "" || v == null) return "(Blanks)";
+    if (c && c.type === "date") return /^\d{4}-\d{2}-\d{2}$/.test(v) ? shortDate(v) : String(v);
+    return String(v);
+  }
+  function sortKey(p, k) {
+    const c = COLS.find((x) => x.k === k);
+    if (c && c.type === "date") return val(p, k) || "9999";
+    if (k === "length") { const f = Y.feetOf(val(p, k)); return f == null ? 1e9 : f; }
+    if (k === "size") return Y.normSize(val(p, k));
+    if (k === "active") return p.data.active ? 0 : 1;
+    const v = valueOf(p, k); return v === "(Blanks)" ? "\uffff" : v.toLowerCase();
+  }
   function computeRows() {
     let list = projPieces(curProj);
     const q = st.q.trim();
@@ -95,6 +116,12 @@
       if (q) { const hay = [p.data.mark, p.data.size, p.data.xref, p.data.dh, p.data.type, p.data.shop, p.data.notes].join(" ").toLowerCase(); if (!hay.includes(q.toLowerCase())) return false; }
       return true;
     });
+    // column filters (each column's ▾ menu)
+    Object.entries(st.colf).forEach(([k, set]) => { list = list.filter((p) => set.has(valueOf(p, k))); });
+    if (st.sort) {
+      const { k, dir } = st.sort;
+      list = list.slice().sort((a, b) => { const x = sortKey(a, k), y = sortKey(b, k); return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir || a.sort - b.sort; });
+    }
     rows = list;
   }
 
@@ -149,6 +176,7 @@
     document.querySelectorAll("[data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === view)));
     $("gscroll").hidden = view !== "grid"; $("fbar").hidden = view !== "grid"; $("keys").hidden = view !== "grid"; $("listView").hidden = view !== "list";
     $("pTitle").textContent = curProj || "Fab Tracker";
+    renderFilterBar();
     if (view === "grid") renderGrid(); else renderList();
   }
   function renderTabs() {
@@ -188,7 +216,7 @@
     const sc = $("gscroll"), b = selBox();
     const total = rows.length + 1; // + "add row" line
     const first = Math.max(0, Math.floor(sc.scrollTop / ROWH) - OVERSCAN), last = Math.min(total - 1, Math.ceil((sc.scrollTop + sc.clientHeight) / ROWH) + OVERSCAN);
-    let h = `<colgroup><col style="width:44px">${COLS.map((c) => `<col style="width:${c.w}px">`).join("")}</colgroup><thead><tr class="cl"><th class="rn"></th>${COLS.map((c, i) => `<th class="${i >= b.c0 && i <= b.c1 ? "hl" : ""}${fzCls(i)}"${fzAttr(i)}>${LETTERS(i)}</th>`).join("")}</tr><tr class="nh"><th class="rn"></th>${COLS.map((c, i) => `<th class="${c.ro ? "ro" : ""}${fzCls(i)}"${fzAttr(i)} title="${c.ro ? "Fills itself in" : ""}">${esc(c.h)}${c.ro ? " 🔒" : ""}</th>`).join("")}</tr></thead><tbody>`;
+    let h = `<colgroup><col style="width:44px">${COLS.map((c) => `<col style="width:${c.w}px">`).join("")}</colgroup><thead><tr class="cl"><th class="rn"></th>${COLS.map((c, i) => `<th class="${i >= b.c0 && i <= b.c1 ? "hl" : ""}${fzCls(i)}"${fzAttr(i)}>${LETTERS(i)}</th>`).join("")}</tr><tr class="nh"><th class="rn"></th>${COLS.map((c, i) => `<th class="${c.ro ? "ro" : ""}${fzCls(i)}"${fzAttr(i)} title="${c.ro ? "Fills itself in" : ""}"><span class="hn">${esc(c.h)}${c.ro ? " 🔒" : ""}</span>${fbtn(c.k)}</th>`).join("")}</tr></thead><tbody>`;
     h += `<tr class="pad"><td colspan="${COLS.length + 1}" style="height:${first * ROWH}px"></td></tr>`;
     for (let r = first; r <= last; r++) {
       if (r === rows.length) { h += `<tr class="addrow"><th class="rn">+</th><td colspan="${COLS.length}" data-r="${r}" data-c="1">${filtersOn() ? "Clear the filters to add pieces here" : "Type or paste here to add pieces…"}</td></tr>`; continue; }
@@ -208,9 +236,14 @@
     const n = (b.r1 - b.r0 + 1) * (b.c1 - b.c0 + 1);
     $("fVal").innerHTML = esc(v) + (n > 1 ? ` <span class="muted">— ${fmt(n)} cells selected</span>` : "");
   }
+  // the ▾ button on each column header (filled-in funnel when that column is filtered or sorted)
+  function fbtn(k) {
+    const on = st.colf[k], so = st.sort && st.sort.k === k;
+    return `<button type="button" class="fb${on || so ? " on" : ""}" data-fk="${k}" title="Filter / sort">${on ? "⏷" : so ? (st.sort.dir > 0 ? "↑" : "↓") : "▾"}</button>`;
+  }
   function renderList() {
     const max = 600, list = rows.slice(0, max);
-    $("listView").innerHTML = `<div class="tablewrap"><table class="ytable ltable"><thead><tr><th>★</th><th>DH</th><th>Piece mark</th><th>Type</th><th>Size</th><th>Length</th><th>Fab shop</th><th>Fab start</th><th>Fab complete</th><th>Site need</th><th>Status</th><th>Material (from yard)</th></tr></thead><tbody>${list.map((p, r) => { const [t, k] = statusOf(p), m = mat.get(p.id) || { s: "", t: "" }; const lab = { ok: "In stock", low: "Low", out: "Out", na: "Out", done: "Done", other: "Other shop" }[m.s] || ""; return `<tr class="${p.data.active ? "act" : ""}" data-r="${r}"><td style="color:${p.data.active ? "var(--good)" : "var(--muted)"}">${p.data.active ? "★" : "☆"}</td><td>${esc(p.data.dh)}</td><td class="mono"><strong>${esc(p.data.mark)}</strong></td><td>${esc(p.data.type)}</td><td class="mono">${esc(p.data.size)}</td><td class="mono">${esc(p.data.length)}</td><td>${esc(p.data.shop)}</td><td class="muted">${shortDate(p.data.fabStart)}</td><td class="muted">${shortDate(p.data.fabComplete)}</td><td class="muted">${shortDate(p.data.siteNeed)}</td><td><span class="spill ${k}">${t}</span></td><td>${lab ? `<span class="mp ${m.s}">${lab}</span>` : ""}<div class="mdet">${esc(m.t)}</div></td></tr>`; }).join("")}</tbody></table></div>` +
+    $("listView").innerHTML = `<div class="tablewrap"><table class="ytable ltable"><thead><tr>${[["active", "★"], ["dh", "DH"], ["mark", "Piece mark"], ["type", "Type"], ["size", "Size"], ["length", "Length"], ["shop", "Fab shop"], ["fabStart", "Fab start"], ["fabComplete", "Fab complete"], ["siteNeed", "Site need"], ["_status", "Status"], ["_material", "Material (from yard)"]].map(([k, h]) => `<th><span class="hn">${h}</span>${fbtn(k)}</th>`).join("")}</tr></thead><tbody>${list.map((p, r) => { const [t, k] = statusOf(p), m = mat.get(p.id) || { s: "", t: "" }; const lab = { ok: "In stock", low: "Low", out: "Out", na: "Out", done: "Done", other: "Other shop" }[m.s] || ""; return `<tr class="${p.data.active ? "act" : ""}" data-r="${r}"><td style="color:${p.data.active ? "var(--good)" : "var(--muted)"}">${p.data.active ? "★" : "☆"}</td><td>${esc(p.data.dh)}</td><td class="mono"><strong>${esc(p.data.mark)}</strong></td><td>${esc(p.data.type)}</td><td class="mono">${esc(p.data.size)}</td><td class="mono">${esc(p.data.length)}</td><td>${esc(p.data.shop)}</td><td class="muted">${shortDate(p.data.fabStart)}</td><td class="muted">${shortDate(p.data.fabComplete)}</td><td class="muted">${shortDate(p.data.siteNeed)}</td><td><span class="spill ${k}">${t}</span></td><td>${lab ? `<span class="mp ${m.s}">${lab}</span>` : ""}<div class="mdet">${esc(m.t)}</div></td></tr>`; }).join("")}</tbody></table></div>` +
       (rows.length > max ? `<div class="foot" style="padding:8px 0">Showing ${max} of ${fmt(rows.length)}. Use the filters or search to narrow it down, or switch to Spreadsheet.</div>` : !rows.length ? `<div class="empty">${loaded ? "No pieces match." : "Loading…"}</div>` : "");
   }
 
@@ -288,7 +321,7 @@
   }
   let recalcT = null;
   function afterChange() { clearTimeout(recalcT); renderGridOrList(); recalcT = setTimeout(() => { computeMaterial(); renderAll(); }, 250); }
-  function renderGridOrList() { rebuildProjects(); computeRows(); if (view === "grid") renderGrid(); else renderList(); }
+  function renderGridOrList() { rebuildProjects(); computeRows(); renderFilterBar(); if (view === "grid") renderGrid(); else renderList(); }
 
   // ---------- grid interaction ----------
   const sc = $("gscroll");
@@ -503,16 +536,74 @@
     addPieces(made); afterChange(); moveTo(at, 2, false);
   }
 
+  // ---------- column filter menu (like Excel's filter arrows) ----------
+  function openFilter(k, btn) {
+    const c = COLS.find((x) => x.k === k);
+    // values to choose from: the project with every OTHER filter applied
+    const keep = st.colf[k]; delete st.colf[k]; computeRows(); const base = rows.slice(); if (keep) st.colf[k] = keep; computeRows();
+    const counts = new Map(); base.forEach((p) => { const v = valueOf(p, k); counts.set(v, (counts.get(v) || 0) + 1); });
+    let vals = [...counts.keys()];
+    const sample = base.find((p) => valueOf(p, k) !== "(Blanks)");
+    vals.sort((a, b) => (a === "(Blanks)") - (b === "(Blanks)") || (sample ? (() => { const pa = base.find((p) => valueOf(p, k) === a), pb = base.find((p) => valueOf(p, k) === b); const x = sortKey(pa, k), y = sortKey(pb, k); return typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }); })() : 0));
+    const m = $("fmenu");
+    m.innerHTML = `<div class="fmh">${esc(c ? (c.k === "active" ? "★ Active" : c.h) : k)}</div>
+      <button type="button" data-so="1">↑ Sort ${c && c.type === "date" ? "oldest → newest" : k === "length" ? "shortest → longest" : "A → Z"}</button>
+      <button type="button" data-so="-1">↓ Sort ${c && c.type === "date" ? "newest → oldest" : k === "length" ? "longest → shortest" : "Z → A"}</button>
+      ${st.sort ? `<button type="button" data-so="0">Back to tracker order</button>` : ""}
+      <hr><input type="text" id="fmQ" placeholder="Search values…" autocomplete="off">
+      <label class="fall"><input type="checkbox" id="fmAll"> <strong>(Select all)</strong></label>
+      <div class="fmlist" id="fmList">${vals.map((v, i) => `<label data-fv="${esc(v.toLowerCase())}"><input type="checkbox" data-i="${i}"${!keep || keep.has(v) ? " checked" : ""}> ${esc(v)} <span class="muted">${fmt(counts.get(v))}</span></label>`).join("")}</div>
+      <div class="actions"><button type="button" class="btn small" id="fmClear"${keep ? "" : " disabled"}>Clear filter</button><button type="button" class="btn small" id="fmCancel">Cancel</button><button type="button" class="btn small primary" id="fmOk">OK</button></div>`;
+    const r = btn.getBoundingClientRect();
+    m.hidden = false; m.style.left = Math.max(8, Math.min(r.left - 150, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8) + "px";
+    const boxes = () => [...m.querySelectorAll("#fmList input")];
+    const syncAll = () => { const b = boxes().filter((x) => !x.closest("label").hidden); $("fmAll").checked = b.every((x) => x.checked); $("fmAll").indeterminate = !$("fmAll").checked && b.some((x) => x.checked); };
+    syncAll();
+    $("fmAll").onchange = (e) => { boxes().forEach((x) => { if (!x.closest("label").hidden) x.checked = e.target.checked; }); syncAll(); };
+    m.querySelector("#fmList").onchange = syncAll;
+    $("fmQ").oninput = (e) => { const q = e.target.value.trim().toLowerCase(); m.querySelectorAll("#fmList label").forEach((l) => { l.hidden = q && !l.dataset.fv.includes(q); }); syncAll(); };
+    $("fmQ").onkeydown = (e) => { if (e.key === "Enter") $("fmOk").click(); if (e.key === "Escape") closeFilter(); };
+    $("fmCancel").onclick = closeFilter;
+    $("fmClear").onclick = () => { delete st.colf[k]; closeFilter(); filtered(); };
+    $("fmOk").onclick = () => {
+      const q = $("fmQ").value.trim();
+      // typed a search and pressed OK: keep only the matching values that are ticked (like Excel)
+      const chosen = new Set(boxes().filter((x) => x.checked && !(q && x.closest("label").hidden)).map((x) => vals[+x.dataset.i]));
+      if (chosen.size === vals.length) delete st.colf[k]; else st.colf[k] = chosen;
+      closeFilter(); filtered();
+    };
+    m.querySelectorAll("[data-so]").forEach((b) => (b.onclick = () => { const d = +b.dataset.so; st.sort = d ? { k, dir: d } : null; closeFilter(); filtered(); }));
+    setTimeout(() => $("fmQ").focus(), 20);
+  }
+  function closeFilter() { $("fmenu").hidden = true; }
+  function filtered() { sel = { r0: 0, c0: sel.c0, r1: 0, c1: sel.c0 }; cur = { r: 0, c: cur.c }; sc.scrollTop = 0; renderAll(); }
+  document.addEventListener("mousedown", (e) => { if (!$("fmenu").hidden && !e.target.closest("#fmenu") && !e.target.closest("[data-fk]")) closeFilter(); }, true);
+  // header ▾ clicks happen inside the grid, which grabs mousedown for selecting: catch them first
+  document.addEventListener("mousedown", (e) => { const b = e.target.closest("[data-fk]"); if (!b) return; e.preventDefault(); e.stopPropagation(); if (!$("fmenu").hidden && $("fmenu").dataset.k === b.dataset.fk) { closeFilter(); return; } $("fmenu").dataset.k = b.dataset.fk; openFilter(b.dataset.fk, b); }, true);
+  function renderFilterBar() {
+    const parts = [];
+    if (st.f !== "all") parts.push({ ns: "Not started", if: "In fab", fc: "Fab complete" }[st.f]);
+    if (st.m) parts.push({ active: "★ Active", out: "Material: Out", low: "Material: Low" }[st.m]);
+    if (st.size) parts.push("Size " + st.size);
+    if (st.q.trim()) parts.push("Search “" + st.q.trim().slice(0, 30) + "”");
+    Object.entries(st.colf).forEach(([k, set]) => { const c = COLS.find((x) => x.k === k); parts.push((c.k === "active" ? "★" : c.h) + ": " + (set.size <= 3 ? [...set].join(", ") : set.size + " values")); });
+    if (st.sort) { const c = COLS.find((x) => x.k === st.sort.k); parts.push("Sorted by " + (c.k === "active" ? "★" : c.h) + (st.sort.dir > 0 ? " ↑" : " ↓")); }
+    const total = projPieces(curProj).length;
+    $("filterBar").hidden = !parts.length;
+    $("filterBar").innerHTML = parts.length ? `<span>Showing <strong>${fmt(rows.length)}</strong> of ${fmt(total)}</span>${parts.map((t) => `<span class="ftag">${esc(t)}</span>`).join("")}<button type="button" class="btn small" id="clearAll">✕ Clear all filters</button>` : "";
+  }
+
   // ---------- toolbar ----------
   document.addEventListener("click", (e) => {
     const t = e.target;
-    const pb = t.closest("[data-p]"); if (pb) { curProj = pb.dataset.p; try { localStorage.setItem("xai-fab-project", curProj); } catch (er) { /* */ } sel = { r0: 0, c0: 1, r1: 0, c1: 1 }; cur = { r: 0, c: 1 }; sc.scrollTop = 0; newIds = new Set(); renderAll(); return; }
+    const pb = t.closest("[data-p]"); if (pb) { curProj = pb.dataset.p; try { localStorage.setItem("xai-fab-project", curProj); } catch (er) { /* */ } sel = { r0: 0, c0: 1, r1: 0, c1: 1 }; cur = { r: 0, c: 1 }; sc.scrollTop = 0; newIds = new Set(); st.colf = {}; renderAll(); return; }
     if (t.id === "addProj") { addProject(); return; }
     const fb = t.closest("[data-f]"); if (fb) { st.f = fb.dataset.f; renderAll(); return; }
     const mb = t.closest("[data-m]"); if (mb) { st.m = st.m === mb.dataset.m ? "" : mb.dataset.m; renderAll(); return; }
     const vb = t.closest("[data-v]"); if (vb) { view = vb.dataset.v; try { localStorage.setItem("xai-fab-view", view); } catch (er) { /* */ } renderAll(); return; }
     const sb = t.closest("#side [data-size]"); if (sb) { st.size = st.size === sb.dataset.size ? "" : sb.dataset.size; renderAll(); return; }
     if (t.id === "clrSize") { e.preventDefault(); st.size = ""; renderAll(); return; }
+    if (t.id === "clearAll") { st.f = "all"; st.m = ""; st.size = ""; st.q = ""; $("q").value = ""; st.colf = {}; st.sort = null; filtered(); return; }
     if (t.id === "undoPaste") { e.preventDefault(); undo(); return; }
     if (t.id === "hidePaste") { e.preventDefault(); $("pasteBox").hidden = true; return; }
     if (t.id === "saveState" && /retry/.test(t.textContent)) { scheduleSave(); return; }
