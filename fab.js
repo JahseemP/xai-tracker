@@ -260,14 +260,20 @@
   }
 
   // ---------- missing material, project by project ----------
+  // Beam / Column / Brace, from the Type column
+  const kindOf = (t) => { t = String(t || ""); return /brac|kicker|^\s*v?b\s*$|strut|x-?brace/i.test(t) ? "brace" : /col/i.test(t) ? "column" : /beam|girder|joist/i.test(t) ? "beam" : "other"; };
+  const KINDS = [["all", "All"], ["beam", "Beam material"], ["column", "Column material"], ["brace", "Braces"], ["other", "Other"]];
+  let missKind = "all"; try { missKind = localStorage.getItem("xai-fab-misskind") || "all"; } catch (e) { /* */ }
   function renderMissing() {
     try { renderMissing2(); } catch (e) { $("missView").innerHTML = `<div class="empty">Couldn't build the list: ${esc(e.message || String(e))}</div>`; }
   }
   function renderMissing2() {
-    const byProj = new Map();
+    const byProj = new Map(), kc = {};
     pieces.forEach((p) => {
       if (p.project !== curProj) return;
       const m = mat.get(p.id); if (!m || (m.s !== "out" && m.s !== "na") || isDone(p)) return;
+      const kd = kindOf(p.data.type); kc[kd] = (kc[kd] || 0) + 1; kc.all = (kc.all || 0) + 1;
+      if (missKind !== "all" && kd !== missKind) return;
       const size = Y.normSize(p.data.size); if (!size) return;
       if (!byProj.has(p.project)) byProj.set(p.project, new Map());
       const g = byProj.get(p.project); const v = g.get(size) || { n: 0, active: 0, lens: new Map(), marks: [], why: new Map(), ft: 0 };
@@ -282,7 +288,8 @@
     const order = projects.filter((n) => byProj.has(n)).concat([...byProj.keys()].filter((n) => !projects.includes(n)));
     let total = 0, totalFt = 0; byProj.forEach((g) => g.forEach((v) => { total += v.n; totalFt += v.ft; }));
     let h = `<div class="miss"><p class="hint">${esc(curProj)}: pieces not fab complete that the yard can't cover right now. Switch the project tab to see another project. Same order the material is handed out: ★ active pieces first, then top to bottom. Click a row to see those pieces in the spreadsheet.</p>`;
-    h += `<div class="sum"><span><strong>${fmt(total)}</strong> pieces missing material</span><span><strong>${fmt(Math.round(totalFt))}</strong> ft of steel</span></div>`;
+    h += `<div class="mk" role="group" aria-label="Material type">${KINDS.filter(([k]) => k === "all" || k === missKind || kc[k] || k !== "other").map(([k, l]) => `<button type="button" class="chip" data-mk="${k}" aria-pressed="${missKind === k}">${l} <span class="n">${fmt(kc[k] || 0)}</span></button>`).join("")}</div>`;
+    h += `<div class="sum"><span><strong>${fmt(total)}</strong> pieces missing material${missKind === "all" ? "" : " · " + esc(KINDS.find((x) => x[0] === missKind)[1])}</span><span><strong>${fmt(Math.round(totalFt))}</strong> ft of steel</span></div>`;
     if (!order.length) h += `<div class="empty">${loaded ? "Nothing missing – the yard covers every piece that's left." : "Loading…"}</div>`;
     order.forEach((proj) => {
       const g = byProj.get(proj), sizes = [...g.keys()].sort(Y.sizeSort);
@@ -301,6 +308,7 @@
     $("missView").innerHTML = h + `</div>`;
   }
   $("missView").addEventListener("click", (e) => {
+    const mk = e.target.closest("[data-mk]"); if (mk) { missKind = mk.dataset.mk; try { localStorage.setItem("xai-fab-misskind", missKind); } catch (er) { /* */ } renderMissing(); return; }
     const tr = e.target.closest("tr[data-mp]"); if (!tr) return;
     curProj = tr.dataset.mp; st.size = tr.dataset.ms; st.m = "out"; st.f = "all"; st.q = ""; st.colf = {}; if ($("q")) $("q").value = "";
     view = "grid"; try { localStorage.setItem("xai-fab-view", view); localStorage.setItem("xai-fab-project", curProj); } catch (er) { /* */ }
