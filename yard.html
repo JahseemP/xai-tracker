@@ -303,6 +303,14 @@ td.added { white-space: nowrap; font-size: 12.5px; font-variant-numeric: tabular
 .ybar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:4px 0 10px; }
 .ybar .sizes { margin-left:auto; display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:12.5px; color:var(--muted); }
 .cbox { border:1px solid var(--line); border-radius:8px; padding:8px 10px 2px; margin-bottom:10px; }
+.sumwrap { max-height: 300px; overflow: auto; margin: 4px -10px 6px; }
+.sumt { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sumt th { position: sticky; top: 0; background: var(--panel); font-size: 10.5px; padding: 5px 10px; }
+.sumt td { padding: 5px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+.sumt tbody tr { cursor: pointer; } .sumt tbody tr:hover, .sumt tbody tr.on { background: var(--bg); }
+.sumt .lastcut { font-size: 11.5px; }
+.ln { display: inline-block; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin: 1px 2px 1px 0; }
+.ln.dr { border-style: dashed; color: var(--good); }
 .cbox svg text { fill: currentColor; } .cbox svg .ax { fill: var(--muted); }
 .ytable td, .ytable th { padding:7px 9px; }
 .ytable tr.line { cursor:pointer; } .ytable tr.line:hover td { background:var(--accent-soft); }
@@ -405,7 +413,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
     <div class="ystats" id="stats"></div>
     <div class="ygrid"><div>
       <div class="ybar"><button class="chip" data-kind="all" aria-pressed="true">In &amp; out</button><button class="chip" data-kind="in" aria-pressed="false">Received only</button><button class="chip" data-kind="out" aria-pressed="false">Shipped out only</button><button class="chip" data-kind="fab" aria-pressed="false">Used in fab</button><label class="sizes" id="sizeWrap" hidden>Size: <select id="sizeSel" aria-label="Filter by size"></select></label></div>
-      <div class="cbox"><div class="chead"><div class="clab" id="chartLab"></div><div class="seg" role="group" aria-label="Chart"><button type="button" data-chart="summary" aria-pressed="true">Summary</button><button type="button" data-chart="daily" aria-pressed="false">Per day</button></div></div><div id="chart"></div></div>
+      <div class="cbox"><div class="chead"><div class="clab" id="chartLab"></div></div><div id="chart"></div></div>
       <div class="tablewrap"><table class="ytable"><thead><tr><th style="width:40px"></th><th id="thSize">Size</th><th id="thLen">Length</th><th class="num">Qty</th><th class="num hm">Lbs each</th><th class="num">Total lbs</th><th id="thBy">Received by</th><th class="hm">Manifest / BOL</th></tr></thead><tbody id="rows"></tbody></table></div>
       <div class="foot" style="padding:8px 0"><span id="showing"></span><span>Click a line to edit or delete it.</span></div>
     </div>
@@ -644,39 +652,29 @@ details.ign summary { cursor:pointer; color:var(--muted); }
 
   let chartMode = "summary"; try { chartMode = localStorage.getItem("xai-yard-chart") === "daily" ? "daily" : "summary"; } catch (e) { /* storage blocked */ }
   function renderChart() {
-    document.querySelectorAll("[data-chart]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.chart === chartMode)));
-    if (chartMode === "summary") return renderSummary();
+    return renderSummary();
     $("chartLab").innerHTML = `${stType === "bolts" ? "Bolts" : "Pieces"} per day · last 2 weeks · <span style="color:var(--steel)">■</span> received <span style="color:var(--accent)">■</span> shipped out`;
     renderDaily();
   }
-  // Summary: one bar per size × length. Full bar = received, dark part = still on hand, amber cap = shipped out.
+  // Summary: exactly what is in the yard right now, size by size, with every length on the rack.
   function renderSummary() {
     const src = rows.filter((r) => !st.size || r.size === st.size);
-    const oh = onHandMap(src);
-    const keys = [...oh.keys()].sort((a, b) => { const [sa, la] = a.split("|"), [sb, lb] = b.split("|"); return sizeSort(sa, sb) || lenSort(la, lb); });
-    const tIn = sumIn(src), tOut = sumOut(src), tOn = tIn - tOut;
-    $("chartLab").innerHTML = isBolt(stType)
-      ? `Bolts summary · on hand by size · <span style="color:var(--steel)">■</span> on hand <span style="color:var(--accent)">■</span> shipped out`
-      : `Steel summary · <strong>${fmt(tOn)}</strong> on hand of ${fmt(tIn)} received (${tIn ? Math.round(100 * tOn / tIn) : 0}%) · <span style="color:var(--steel)">■</span> on hand <span style="color:var(--c3)">■</span> used in fab <span style="color:var(--accent)">■</span> shipped out`;
-    if (!keys.length) { $("chart").innerHTML = `<div class="empty" style="padding:14px">Nothing logged yet.</div>`; return; }
-    const n = keys.length, W = 1000, H = 150, top = 22, base = H - 34;
-    const slot = W / n, bw = Math.min(70, slot * 0.6);
-    const mx = Math.max(1, ...keys.map((k) => oh.get(k).inn));
-    let g = "";
-    keys.forEach((k, i) => {
-      const v = oh.get(k), [s, l, u] = k.split("|"), cx = slot * i + slot / 2, x = cx - bw / 2;
-      const sc = (n) => Math.round((base - top) * n / mx);
-      const hIn = sc(v.inn), hOn = sc(Math.max(0, v.q)), hFab = Math.min(sc(v.fab), hIn - hOn), hOut = hIn - hOn - hFab;
-      g += `<g${st.combo === k ? ' class="selb"' : ""} data-combo="${esc(k)}" style="cursor:pointer"><title>${esc(labOf(k))}: ${fmt(v.q)} on hand · ${fmt(v.inn)} received · ${fmt(v.out)} shipped out · ${fmt(v.fab)} used in fab${v.lastCut ? " · last cut " + dayLabel(v.lastCut) : ""}</title>`;
-      g += `<rect x="${x.toFixed(1)}" y="${top}" width="${bw.toFixed(1)}" height="${base - top}" fill="transparent"/>`;
-      if (hOut > 0) g += `<rect x="${x.toFixed(1)}" y="${base - hIn}" width="${bw.toFixed(1)}" height="${hOut}" rx="2" fill="var(--accent)" opacity=".85"/>`;
-      if (hFab > 0) g += `<rect x="${x.toFixed(1)}" y="${base - hOn - hFab}" width="${bw.toFixed(1)}" height="${hFab}" fill="var(--c3)"/>`;
-      g += `<rect x="${x.toFixed(1)}" y="${base - Math.max(hOn, 1)}" width="${bw.toFixed(1)}" height="${Math.max(hOn, 1)}" rx="2" fill="${v.q < 0 ? "var(--warn)" : "var(--steel)"}"/>`;
-      g += `<text x="${cx.toFixed(1)}" y="${base - hIn - 6}" text-anchor="middle" font-size="15" font-weight="600">${fmt(v.q)}${v.out || v.fab ? `<tspan class="ax" font-size="12" font-weight="400"> / ${fmt(v.inn)}</tspan>` : ""}</text>`;
-      g += `<text class="ax" x="${cx.toFixed(1)}" y="${base + 16}" text-anchor="middle" font-size="12.5">${esc(s.length > 14 ? s.slice(0, 13) + "…" : s)}</text>`;
-      g += `<text class="ax" x="${cx.toFixed(1)}" y="${base + 30}" text-anchor="middle" font-size="12">${esc((l || "") + (u && u !== "pcs" ? " " + u : ""))}</text></g>`;
+    const oh = onHandMap(src), bolt = isBolt(stType);
+    const keys = [...oh.keys()].filter((k) => oh.get(k).q !== 0).sort((a, b) => { const [sa, la] = a.split("|"), [sb, lb] = b.split("|"); return sizeSort(sa, sb) || lenSort(la, lb); });
+    let tq = 0, tw = 0, hasW = false;
+    let h = "";
+    keys.forEach((k) => {
+      const v = oh.get(k), [s, l, u] = k.split("|");
+      tq += v.q; if (v.w > 0) { tw += v.w; hasW = true; }
+      const lens = [...v.lens.entries()].filter(([, q]) => q > 0).sort((a, b) => lenSort(b[0], a[0]));
+      const lenTxt = bolt ? esc((l || "") + (u && u !== "pcs" ? " · " + u : ""))
+        : lens.length ? lens.map(([len, q]) => `<span class="ln${v.std.has(len) ? "" : " dr"}" title="${v.std.has(len) ? "Full length" : "Drop (leftover from a cut)"}">${esc(len)} <b>×${fmt(q)}</b></span>`).join(" ") : `<span class="muted">no length logged</span>`;
+      h += `<tr data-combo="${esc(k)}"${st.combo === k ? ' class="on"' : ""}${v.q < 0 ? ' style="color:var(--warn)"' : ""}><td class="mono">${esc(s)}</td><td class="num"><strong>${fmt(v.q)}</strong></td><td>${lenTxt}</td><td class="num hm">${v.w > 0 ? fmt(Math.round(v.w)) : "–"}</td><td class="hm">${bolt ? "" : lastCutTxt(v.lastCut)}</td></tr>`;
     });
-    $("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;max-height:170px" role="img" aria-label="On hand by size and length">${g}</svg>`;
+    $("chartLab").innerHTML = `<strong>What we have</strong> · ${fmt(keys.length)} ${bolt ? "bolt types" : "sizes"} · <strong>${fmt(tq)}</strong> ${bolt ? "on hand" : "pcs"}${hasW ? " · " + fmt(Math.round(tw)) + " lbs" : ""}${bolt ? "" : ` · <span class="ln dr">drop</span> = leftover from a cut`}`;
+    $("chart").innerHTML = keys.length
+      ? `<div class="sumwrap"><table class="sumt"><thead><tr><th>${bolt ? "Bolt" : "Size"}</th><th class="num">On hand</th><th>${bolt ? "Length / unit" : "Lengths on the rack"}</th><th class="num hm">Lbs</th><th class="hm">${bolt ? "" : "Last cut"}</th></tr></thead><tbody>${h}</tbody></table></div>`
+      : `<div class="empty" style="padding:14px">Nothing on hand.</div>`;
   }
   function renderDaily() {
     const t = todayIso(), n = 14, W = 1000, H = 92, bw = W / n;
