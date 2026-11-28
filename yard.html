@@ -926,7 +926,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
   const fedSheet = (r, map) => isFab(r) && [...map.keys()].some((sk) => r.id.startsWith("fab-" + sk + "-"));
   function derive(feedMap) {
     const base = storedRows.filter((r) => !fedSheet(r, feedMap)); // stored lines for fed sheets are replaced by the feed
-    const pieces = [].concat(...[...feedMap.values()].filter((f) => Number(f.v) >= 2).map(piecesFromFeed), appFab); // v1 feeds were sent before the Lakeview-only rule; appFab = Fab Tracker page
+    const pieces = [].concat(...[...feedMap.values()].filter((f) => Number(f.v) >= 2 && !f.retired).map(piecesFromFeed), appFab); // v1 feeds were sent before the Lakeview-only rule; retired feeds (old Excel tracker) no longer subtract; appFab = Fab Tracker page
     return { base, ...simulateCuts(pieces, base) };
   }
   function recompute() {
