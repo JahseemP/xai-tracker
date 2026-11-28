@@ -371,6 +371,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
 .feedinfo { margin-top:2px; } .feedinfo:empty { display:none; }
 .lastcut { font-weight:600; color:var(--ink); } .lastcut.never { color:var(--muted); font-weight:500; } .lastcut.old { color:var(--warn); }
 .kind.fab { background: color-mix(in srgb, var(--c3) 18%, transparent); color: var(--c3); }
+.kind.hold { background: #fff3b0; color: #6b5300; border: 1px solid #e6cf5c; }
 .kind.in { background: var(--good-soft); color: var(--good); } .kind.out { background: var(--warn-soft); color: var(--warn); }
 .bay .bs { grid-column:1/-1; font-size:11px; color:var(--muted); }
 .bay.negb { border-color: var(--warn); } .bay.negb .bv { color: var(--warn); }
@@ -634,7 +635,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
         const ml = g.marks.length;
         const lt = [...g.lens.entries()].sort((a, b) => lenSort(b[0], a[0])).map(([l, q]) => `${l}${q !== 1 ? " ×" + q : ""}`).join(", ");
         const sg = g.drop ? "+" : "−", cls = g.drop ? "in" : "out";
-        h += `<tr class="fabrow" title="${esc(g.marks.join(", "))}"><td><span class="kind ${g.drop ? "drop" : "fab"}" title="${g.drop ? "Drops 5 ft and longer put back on the rack" : "Bars cut for fab-complete pieces"}">${g.drop ? "DROP" : "USED IN FAB"}</span></td><td class="mono">${esc(g.size)}</td><td class="muted" style="font-size:12.5px">${esc(lt || ml + " piece" + (ml === 1 ? "" : "s"))}</td><td class="num ${cls}">${sg}${fmt(g.q)}</td><td class="num hm"></td><td class="num ${cls}">${g.hasW ? sg + fmt(g.w) : "–"}</td><td class="byc">${g.by.size ? esc([...g.by].join(", ")) : '<span class="muted">–</span>'}</td><td class="mono muted hm" style="font-size:12px">${esc(g.ref)} <span class="muted" style="font-family:var(--font-sans)">· ${esc(g.marks.slice(0, 6).join(", "))}${ml > 6 ? ` +${ml - 6} more` : ""}</span></td></tr>`;
+        h += `<tr class="fabrow" title="${esc(g.marks.join(", "))}"><td><span class="kind ${g.drop ? "drop" : /^Hold/.test(g.ref) ? "hold" : "fab"}" title="${g.drop ? "Drops 5 ft and longer put back on the rack" : /^Hold/.test(g.ref) ? "On hold for pieces in fab (Fab start date, not fab complete yet)" : "Bars cut for fab-complete pieces"}">${g.drop ? "DROP" : /^Hold/.test(g.ref) ? "HOLD" : "USED IN FAB"}</span></td><td class="mono">${esc(g.size)}</td><td class="muted" style="font-size:12.5px">${esc(lt || ml + " piece" + (ml === 1 ? "" : "s"))}</td><td class="num ${cls}">${sg}${fmt(g.q)}</td><td class="num hm"></td><td class="num ${cls}">${g.hasW ? sg + fmt(g.w) : "–"}</td><td class="byc">${g.by.size ? esc([...g.by].join(", ")) : '<span class="muted">–</span>'}</td><td class="mono muted hm" style="font-size:12px">${esc(g.ref)} <span class="muted" style="font-family:var(--font-sans)">· ${esc(g.marks.slice(0, 6).join(", "))}${ml > 6 ? ` +${ml - 6} more` : ""}</span></td></tr>`;
       });
       ls.filter((r) => !isFab(r)).forEach((r) => {
         const o = isOut(r);
@@ -986,7 +987,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
         const each = autoEach(p.size, l), isD = q > 0;
         if (isD) cut.drops += q; else cut.bars -= q;
         lines.push({ id: p.id + (isD ? "~d-" : "~c-") + lenKey(l || "any"), computed: true, rec_date: p.date, item_type: "steel", unit: "pcs", size: p.size, length: l, qty: q,
-          lbs_each: each == null ? null : each, ref: (isD ? "Drop · " : "Fab · ") + p.sheet,
+          lbs_each: each == null ? null : each, ref: (isD ? "Drop · " : p.hold ? "Hold · " : "Fab · ") + p.sheet,
           notes: [p.area, p.mark, p.len ? p.qty + " × " + p.len : "", isD ? "drop ≥5'" : ""].filter(Boolean).join(" · "), by_name: p.by || "" });
       });
     }
@@ -1173,7 +1174,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
         // steel comes out of the yard when a piece is started (Fab start) – or finished, if no start date was entered
         const cutOn = (d) => { const s = cellDate(d.fabStart), c = cellDate(d.fabComplete); return s && s >= FAB_START ? s : c && c >= FAB_START ? c : ""; };
         appFab = fp.filter((x) => x.data && cutOn(x.data) && x.data.mark && x.data.size && isLakeview(x.data.shop) && !yardSkip.has(String(x.id))).map((x) => ({ id: "fab-app-" + slug(x.project) + "-" + x.id, sheet: x.project, sk: "app-" + slug(x.project), line: Number(x.sort) || 0, mark: String(x.data.mark), area: String(x.data.dh || ""), done: true,
-          fabDate: cutOn(x.data), size: normSize(x.data.size), len: normLen(String(x.data.length || "")), qty: 1, by: "", raw: "" }));
+          fabDate: cutOn(x.data), hold: !cellDate(x.data.fabComplete), size: normSize(x.data.size), len: normLen(String(x.data.length || "")), qty: 1, by: "", raw: "" }));
       } catch (e) { /* table not set up yet */ }
       recompute();
       loaded = true; setSync(true, "Live · refreshes every 30 seconds");
