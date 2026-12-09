@@ -215,6 +215,7 @@
     else { v = val(p, c.k); if (c.mono) cls.push("mono"); }
     let tip = v;
     if (c.k === "shipped" && p.data.shipAuto && !p.data.shipManual) { cls.push("auto"); tip = v + " – from manifest " + p.data.shipAuto; }
+    if (c.k === "shipped" && p.data.shipped && p.data.fabComplete && p.data.shipped < p.data.fabComplete) { cls.push("early"); tip = v + " – shipped BEFORE fab complete (" + shortDate(p.data.fabComplete) + "). Check one of the dates." + (p.data.shipAuto ? " From manifest " + p.data.shipAuto : ""); }
     const b = selBox(); if (r >= b.r0 && r <= b.r1 && ci >= b.c0 && ci <= b.c1) cls.push("sel");
     if (r === cur.r && ci === cur.c) cls.push("cur");
     return `<td class="${cls.join(" ")}${fzCls(ci)}"${fzAttr(ci)} data-r="${r}" data-c="${ci}" title="${esc(tip)}">${esc(v)}</td>`;
