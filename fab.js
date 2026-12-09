@@ -414,25 +414,34 @@
     return n;
   }
   // Which piece gets which manifest date, for the projects where on(project) is true.
+  // Which piece gets which manifest date, for the projects where on(project) is true.
+  // A manifest whose destination names a project (e.g. "Dry Cooler") only fills that project;
+  // manifests to other destinations only fill projects that no destination names.
+  const normTxt = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const destProj = (dest) => { const d = normTxt(dest); return d ? projects.filter((pr) => normTxt(pr) && d.includes(normTxt(pr))) : []; };
   function planShipped(on) {
-    const groups = new Map();
+    const groups = new Map(), G = (pr, k) => pr + "\u0001" + k;
     [...pieces.values()].sort((a, b) => projects.indexOf(a.project) - projects.indexOf(b.project) || a.sort - b.sort)
-      .forEach((p) => { if (!on(p.project)) return; const k = mkKey(p.data.mark); if (!k) return; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
+      .forEach((p) => { if (!on(p.project)) return; const k = mkKey(p.data.mark); if (!k) return; const g = G(p.project, k); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); });
+    const named = new Set(); manifests.forEach((m) => destProj(m.dest).forEach((pr) => named.add(pr)));
+    const loose = projects.filter((pr) => !named.has(pr));
     const evs = [];
     manifests.filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.date)).sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no, undefined, { numeric: true })).forEach((m) => {
+      const dp = destProj(m.dest), elig = dp.length ? dp : loose;
       m.items.forEach((it) => {
         if (!Array.isArray(it) || /[,&]/.test(String(it[0] || ""))) return;
-        let k = mkKey(it[0]), copy = null; if (!k) return;
-        if (!groups.has(k)) { const mm = k.match(/^(.*\d)-(\d{1,3})$/); if (mm && groups.has(mm[1])) { k = mm[1]; copy = Number(mm[2]); } }
-        if (!groups.has(k)) return;
+        const k0 = mkKey(it[0]); if (!k0) return;
+        let k = k0, copy = null, pr = elig.find((x) => groups.has(G(x, k0)));
+        if (!pr) { const mm = k0.match(/^(.*\d)-(\d{1,3})$/); if (mm) { pr = elig.find((x) => groups.has(G(x, mm[1]))); if (pr) { k = mm[1]; copy = Number(mm[2]); } } }
+        if (!pr) return;
         if (copy == null) { const pc = String(it[1] || "").match(/^\s*(\d+)\s*of\s*\d+/i); if (pc) copy = Number(pc[1]); }
         const q = Math.max(1, Math.round(Number(it[2]) || 1));
-        for (let u = 0; u < q; u++) evs.push({ k, copy: q === 1 ? copy : null, d: m.date, no: m.no });
+        for (let u = 0; u < q; u++) evs.push({ g: G(pr, k), copy: q === 1 ? copy : null, d: m.date, no: m.no, dest: m.dest });
       });
     });
     const want = new Map(), taken = new Set();
-    evs.forEach((e) => { if (!e.copy) return; const p = groups.get(e.k)[e.copy - 1]; if (p && !taken.has(p.id)) { taken.add(p.id); want.set(p.id, e); } else e.copy = null; });
-    evs.forEach((e) => { if (e.copy && want.get(groups.get(e.k)[e.copy - 1]?.id) === e) return; const p = groups.get(e.k).find((x) => !taken.has(x.id)); if (p) { taken.add(p.id); want.set(p.id, e); } });
+    evs.forEach((e) => { if (!e.copy) return; const p = groups.get(e.g)[e.copy - 1]; if (p && !taken.has(p.id)) { taken.add(p.id); want.set(p.id, e); } else e.copy = null; });
+    evs.forEach((e) => { if (e.copy && want.get(groups.get(e.g)[e.copy - 1]?.id) === e) return; const p = groups.get(e.g).find((x) => !taken.has(x.id)); if (p) { taken.add(p.id); want.set(p.id, e); } });
     return want;
   }
 
@@ -451,16 +460,16 @@
       } else if (p.data.shipAuto && !p.data.shipManual) clear.push({ p });
     });
     const sd = (d) => (d ? shortDate(d) : "–");
-    const rowsOf = (arr, kind) => arr.map(({ p, w }) => `<tr class="${kind}"><td class="mono">${esc(p.data.mark || "")}</td><td>${esc(p.data.type || "")}</td><td class="mono">${esc(p.data.size || "")}</td><td>${sd(p.data.shipped)}</td><td><strong>${kind === "kept" ? sd(p.data.shipped) : kind === "clr" ? "–" : sd(w.d)}</strong></td><td class="mono">${kind === "clr" ? "no longer on a manifest" : esc(w.no)}${kind === "kept" ? ` <span class="muted">(says ${sd(w.d)})</span>` : ""}</td></tr>`).join("");
+    const rowsOf = (arr, kind) => arr.map(({ p, w }) => `<tr class="${kind}"><td class="mono">${esc(p.data.mark || "")}</td><td>${esc(p.data.type || "")}</td><td class="mono">${esc(p.data.size || "")}</td><td>${sd(p.data.shipped)}</td><td><strong>${kind === "kept" ? sd(p.data.shipped) : kind === "clr" ? "–" : sd(w.d)}</strong></td><td class="mono">${kind === "clr" ? "no longer on a manifest" : esc(w.no)}${kind === "kept" ? ` <span class="muted">(says ${sd(w.d)})</span>` : ""}</td><td>${kind === "clr" ? "" : esc(w.dest || "")}</td></tr>`).join("");
     const all = rowsOf(add, "add") + rowsOf(chg, "chg") + rowsOf(clear, "clr") + rowsOf(kept, "kept");
     const nCh = add.length + chg.length + clear.length;
     const byDay = new Map(); add.concat(chg).forEach(({ w }) => byDay.set(w.d, (byDay.get(w.d) || 0) + 1));
     const days = [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([d, n]) => `${sd(d)}: <strong>${fmt(n)}</strong>`).join(" · ");
     dialog(`<h2>Update Shipped dates – ${esc(proj)}</h2>
-      <p class="hint">Preview only – nothing has changed yet. Piece marks on the shipment manifests are matched to this tracker (B-2065 = B2065; "B2065-05" or "5 of 7" = the 5th B2065 row). The Shipped date becomes the manifest's date.</p>
+      <p class="hint">Preview only – nothing has changed yet. ${destProj(proj).length || manifests.some((m) => destProj(m.dest).includes(proj)) ? `Only manifests whose destination says <strong>${esc(proj)}</strong> are used. ` : ""}Piece marks on the shipment manifests are matched to this tracker (B-2065 = B2065; "B2065-05" or "5 of 7" = the 5th B2065 row). The Shipped date becomes the manifest's date.</p>
       <div class="shipsum"><span><strong>${fmt(add.length)}</strong> new shipped dates</span><span><strong>${fmt(chg.length)}</strong> changed</span>${clear.length ? `<span><strong>${fmt(clear.length)}</strong> cleared</span>` : ""}<span><strong>${fmt(same)}</strong> already right</span>${kept.length ? `<span><strong>${fmt(kept.length)}</strong> typed by hand – kept</span>` : ""}<span class="muted">${fmt(list.length - add.length - chg.length - same - kept.length - clear.length)} not shipped yet</span></div>
       ${days ? `<div class="hint" style="margin:6px 0">By manifest date – ${days}</div>` : ""}
-      ${all ? `<div class="shipwrap"><table class="shipt"><thead><tr><th>Piece mark</th><th>Type</th><th>Size</th><th>Shipped now</th><th>New</th><th>Manifest</th></tr></thead><tbody>${all}</tbody></table></div>` : `<div class="empty">Nothing to update – no piece marks from this project are on a manifest${same ? " that isn't already filled in" : ""}.</div>`}
+      ${all ? `<div class="shipwrap"><table class="shipt"><thead><tr><th>Piece mark</th><th>Type</th><th>Size</th><th>Shipped now</th><th>New</th><th>Manifest</th><th>Destination</th></tr></thead><tbody>${all}</tbody></table></div>` : `<div class="empty">Nothing to update – no piece marks from this project are on a manifest${same ? " that isn't already filled in" : ""}.</div>`}
       <label class="row" style="margin-top:10px"><input type="checkbox" id="shipKeep"${shipOn(proj) ? " checked" : ""}> Keep ${esc(proj)} updated automatically as new manifests come in</label>
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="shipCancel" type="button">Cancel</button><button class="btn primary" id="shipApply" type="button"${nCh ? "" : " disabled"}>Apply ${fmt(nCh)} change${nCh === 1 ? "" : "s"}</button></div>`);
     $("dlg").classList.add("wide");
@@ -967,7 +976,7 @@
         rest("/rest/v1/app_settings?select=id,data&or=(id.like.fab-feed-*,id.eq.fab-projects,id.eq.fab-yard-exclude)"),
         rest("/rest/v1/manifests?select=id,data&limit=5000").catch(() => null),
       ]);
-      if (ms) manifests = ms.map((x) => ({ no: String((x.data && x.data.no) || x.id), date: String((x.data && x.data.date) || ""), items: (x.data && Array.isArray(x.data.items)) ? x.data.items : [] }));
+      if (ms) manifests = ms.map((x) => ({ no: String((x.data && x.data.no) || x.id), date: String((x.data && x.data.date) || ""), dest: String((x.data && x.data.dest) || ""), items: (x.data && Array.isArray(x.data.items)) ? x.data.items : [] }));
       storedRows = (rs || []).map((x) => ({ ...x, item_type: x.item_type || "steel", length: x.length || "" }));
       const m = new Map();
       yardSkip = new Set();
