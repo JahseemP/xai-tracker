@@ -403,9 +403,21 @@
   const mkKey = (s) => String(s || "").toUpperCase().replace(/\s+/g, "").replace(/^([A-Z]+)-(?=\d)/, "$1");
   function syncShipped() {
     if (!manifests) return 0;
+    const want = planShipped(shipOn);
+    let n = 0;
+    pieces.forEach((p) => {
+      if (p.data.shipManual) return;
+      const w = shipOn(p.project) ? want.get(p.id) : null;
+      if (w) { if (p.data.shipped !== w.d || p.data.shipAuto !== w.no) { p.data.shipped = w.d; p.data.shipAuto = w.no; if (sessionCode) queueSave(p, { shipped: w.d, shipAuto: w.no }); n++; } }
+      else if (p.data.shipAuto) { p.data.shipped = ""; p.data.shipAuto = ""; if (sessionCode) queueSave(p, { shipped: "", shipAuto: "" }); n++; }
+    });
+    return n;
+  }
+  // Which piece gets which manifest date, for the projects where on(project) is true.
+  function planShipped(on) {
     const groups = new Map();
     [...pieces.values()].sort((a, b) => projects.indexOf(a.project) - projects.indexOf(b.project) || a.sort - b.sort)
-      .forEach((p) => { if (!shipOn(p.project)) return; const k = mkKey(p.data.mark); if (!k) return; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
+      .forEach((p) => { if (!on(p.project)) return; const k = mkKey(p.data.mark); if (!k) return; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); });
     const evs = [];
     manifests.filter((m) => /^\d{4}-\d{2}-\d{2}$/.test(m.date)).sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no, undefined, { numeric: true })).forEach((m) => {
       m.items.forEach((it) => {
@@ -421,14 +433,48 @@
     const want = new Map(), taken = new Set();
     evs.forEach((e) => { if (!e.copy) return; const p = groups.get(e.k)[e.copy - 1]; if (p && !taken.has(p.id)) { taken.add(p.id); want.set(p.id, e); } else e.copy = null; });
     evs.forEach((e) => { if (e.copy && want.get(groups.get(e.k)[e.copy - 1]?.id) === e) return; const p = groups.get(e.k).find((x) => !taken.has(x.id)); if (p) { taken.add(p.id); want.set(p.id, e); } });
-    let n = 0;
-    pieces.forEach((p) => {
-      if (p.data.shipManual) return;
-      const w = shipOn(p.project) ? want.get(p.id) : null;
-      if (w) { if (p.data.shipped !== w.d || p.data.shipAuto !== w.no) { p.data.shipped = w.d; p.data.shipAuto = w.no; if (sessionCode) queueSave(p, { shipped: w.d, shipAuto: w.no }); n++; } }
-      else if (p.data.shipAuto) { p.data.shipped = ""; p.data.shipAuto = ""; if (sessionCode) queueSave(p, { shipped: "", shipAuto: "" }); n++; }
+    return want;
+  }
+
+  // Preview, then apply, Shipped dates from the manifests for the open project.
+  function shipPreview() {
+    const proj = curProj; if (!proj) return;
+    if (!manifests) { toast("Manifests haven't loaded yet – try again in a few seconds."); return; }
+    const want = planShipped((n) => n === proj || shipOn(n));
+    const list = projPieces(proj), add = [], chg = [], kept = [], clear = []; let same = 0;
+    list.forEach((p) => {
+      const w = want.get(p.id), cur = p.data.shipped || "";
+      if (w) {
+        if (cur === w.d && (p.data.shipAuto === w.no || p.data.shipManual)) { same++; return; }
+        if (p.data.shipManual && cur) { kept.push({ p, w }); return; }
+        (cur ? chg : add).push({ p, w });
+      } else if (p.data.shipAuto && !p.data.shipManual) clear.push({ p });
     });
-    return n;
+    const sd = (d) => (d ? shortDate(d) : "–");
+    const rowsOf = (arr, kind) => arr.map(({ p, w }) => `<tr class="${kind}"><td class="mono">${esc(p.data.mark || "")}</td><td>${esc(p.data.type || "")}</td><td class="mono">${esc(p.data.size || "")}</td><td>${sd(p.data.shipped)}</td><td><strong>${kind === "kept" ? sd(p.data.shipped) : kind === "clr" ? "–" : sd(w.d)}</strong></td><td class="mono">${kind === "clr" ? "no longer on a manifest" : esc(w.no)}${kind === "kept" ? ` <span class="muted">(says ${sd(w.d)})</span>` : ""}</td></tr>`).join("");
+    const all = rowsOf(add, "add") + rowsOf(chg, "chg") + rowsOf(clear, "clr") + rowsOf(kept, "kept");
+    const nCh = add.length + chg.length + clear.length;
+    const byDay = new Map(); add.concat(chg).forEach(({ w }) => byDay.set(w.d, (byDay.get(w.d) || 0) + 1));
+    const days = [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([d, n]) => `${sd(d)}: <strong>${fmt(n)}</strong>`).join(" · ");
+    dialog(`<h2>Update Shipped dates – ${esc(proj)}</h2>
+      <p class="hint">Preview only – nothing has changed yet. Piece marks on the shipment manifests are matched to this tracker (B-2065 = B2065; "B2065-05" or "5 of 7" = the 5th B2065 row). The Shipped date becomes the manifest's date.</p>
+      <div class="shipsum"><span><strong>${fmt(add.length)}</strong> new shipped dates</span><span><strong>${fmt(chg.length)}</strong> changed</span>${clear.length ? `<span><strong>${fmt(clear.length)}</strong> cleared</span>` : ""}<span><strong>${fmt(same)}</strong> already right</span>${kept.length ? `<span><strong>${fmt(kept.length)}</strong> typed by hand – kept</span>` : ""}<span class="muted">${fmt(list.length - add.length - chg.length - same - kept.length - clear.length)} not shipped yet</span></div>
+      ${days ? `<div class="hint" style="margin:6px 0">By manifest date – ${days}</div>` : ""}
+      ${all ? `<div class="shipwrap"><table class="shipt"><thead><tr><th>Piece mark</th><th>Type</th><th>Size</th><th>Shipped now</th><th>New</th><th>Manifest</th></tr></thead><tbody>${all}</tbody></table></div>` : `<div class="empty">Nothing to update – no piece marks from this project are on a manifest${same ? " that isn't already filled in" : ""}.</div>`}
+      <label class="row" style="margin-top:10px"><input type="checkbox" id="shipKeep"${shipOn(proj) ? " checked" : ""}> Keep ${esc(proj)} updated automatically as new manifests come in</label>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="shipCancel" type="button">Cancel</button><button class="btn primary" id="shipApply" type="button"${nCh ? "" : " disabled"}>Apply ${fmt(nCh)} change${nCh === 1 ? "" : "s"}</button></div>`);
+    $("dlg").classList.add("wide");
+    $("shipCancel").onclick = closeDlg;
+    $("shipApply").onclick = () => {
+      const keep = $("shipKeep").checked, undo = [];
+      const set = (p, patch) => { undo.push({ id: p.id, k: "shipped", v: p.data.shipped || "" }); Object.assign(p.data, patch); queueSave(p, patch); };
+      add.concat(chg).forEach(({ p, w }) => set(p, keep ? { shipped: w.d, shipAuto: w.no, shipManual: false } : { shipped: w.d, shipAuto: "", shipManual: true }));
+      clear.forEach(({ p }) => set(p, { shipped: "", shipAuto: "" }));
+      if (undo.length) undoStack.push({ t: "set", ch: undo });
+      if (keep !== shipOn(proj)) { shipFrom = { ...shipFrom, [proj]: keep }; saveProjOrder(); }
+      closeDlg(); afterChange();
+      toast(`${proj}: ${fmt(add.length + chg.length)} shipped dates filled${clear.length ? `, ${fmt(clear.length)} cleared` : ""}.`, 5000);
+    };
   }
   let recalcT = null;
   function afterChange() { clearTimeout(recalcT); renderGridOrList(); recalcT = setTimeout(() => { computeMaterial(); renderAll(); }, 250); }
@@ -728,12 +774,13 @@
   $("q").addEventListener("paste", (e) => { const t = (e.clipboardData || window.clipboardData).getData("text/plain"); if (!/[\r\n\t]/.test(t)) return; e.preventDefault(); const v = t.split(/[\r\n\t]+/).map((x) => x.trim()).filter(Boolean).join(", "); $("q").value = v; st.q = v; renderAll(); });
   let qT; $("q").addEventListener("input", (e) => { clearTimeout(qT); qT = setTimeout(() => { st.q = e.target.value; renderAll(); }, 200); });
   $("exportBtn").onclick = exportXlsx;
+  $("shipBtn").onclick = shipPreview;
   $("importBtn").onclick = () => { $("importFile").value = ""; $("importFile").click(); };
   $("importFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); };
   $("projBtn").onclick = projMenu;
 
   function dialog(html) { $("dlg").innerHTML = html; $("dlg").hidden = false; $("dlgScrim").classList.add("open"); }
-  function closeDlg() { $("dlg").hidden = true; $("dlgScrim").classList.remove("open"); }
+  function closeDlg() { $("dlg").hidden = true; $("dlg").classList.remove("wide"); $("dlgScrim").classList.remove("open"); }
   $("dlgScrim").onclick = closeDlg;
   function addProject() {
     dialog(`<h2>New project</h2><p class="hint">For example "SPAM" or "Dry Cooler". You can paste pieces in once it's made.</p><div class="row"><input type="text" id="npName" placeholder="Project name" style="flex:1"></div><div class="actions"><button class="btn" id="npCancel">Cancel</button><button class="btn primary" id="npOk">Add project</button></div>`);
