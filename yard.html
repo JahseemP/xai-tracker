@@ -493,7 +493,7 @@ details.ign summary { cursor:pointer; color:var(--muted); }
   const isBolt = (t) => t === "bolts";
   const normSizeT = (s, t) => (isBolt(t) ? String(s || "").trim().replace(/\s+/g, " ").replace(/”/g, '"') : normSize(s));
   const normLenT = (l, t) => { if (!isBolt(t)) return normLen(l); const s = String(l || "").trim().replace(/”/g, '"'); if (!s) return ""; return /^[\d\s\/-]+$/.test(s) ? s.replace(/\s+/g, "-") + '"' : s; };
-  const PEOPLE = ["Justin Carter", "Wiley Boothe", "Jahseem Paul", "Tate Carter", "Abraham Copado", "David Durden", "Damien Simien"];
+  const PEOPLE = ["Justin Carter", "Wiley Boothe", "Jahseem Paul", "Tate Carter", "Abraham Copado", "David Durden", "Damien Simien", "Trent Davis"];
   let hasByCol = null; // null = unknown until rows load
   const UNITS = ["pcs", "boxes", "kegs", "buckets", "pallets"];
   function autoEach(size, len) { const p = lbPerFt(normSize(size)), f = feetOf(len); return p && f ? Math.round(p * f) : null; }
